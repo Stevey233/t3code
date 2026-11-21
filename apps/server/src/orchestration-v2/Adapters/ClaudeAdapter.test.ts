@@ -3668,18 +3668,26 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
   // regression: #15708, #54965 Stop must warn about an unread steer, and foreground commands move to background when unread
   it.effect.each([
     {
+      endedBy: "stop",
       readBy: "none",
       title: "warns that a steer Claude never read before Stop was not delivered",
     },
     {
+      endedBy: "stop",
       readBy: "started",
       title: "leaves a command alone once Claude has read the steer",
     },
     {
+      endedBy: "stop",
       readBy: "assistant",
       title: "lets Claude read a steer after moving its foreground command to the background",
     },
-  ] as const)("$title", ({ readBy }) =>
+    {
+      endedBy: "api_error",
+      readBy: "none",
+      title: "warns that a steer Claude never read before an API error was not delivered",
+    },
+  ] as const)("$title", ({ readBy, endedBy }) =>
     Effect.gen(function* () {
       const toolUseId = "toolu-unread-steer-bash";
       const moves: Array<string> = [];
@@ -3734,11 +3742,20 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
         assert.deepEqual(moves, []);
       }
       const eventsBefore = h.harness.events().length;
-      yield* h.runtime.interruptTurn({
-        providerThread: h.providerThread,
-        providerTurnId: h.lastProviderTurn().id,
-      });
-      assert.equal((yield* h.awaitTerminal(1)).status, "interrupted");
+      if (endedBy === "stop") {
+        yield* h.runtime.interruptTurn({
+          providerThread: h.providerThread,
+          providerTurnId: h.lastProviderTurn().id,
+        });
+      } else {
+        yield* h.claude.emitAndWait(
+          F.result({ result: "API Error: 500", terminalReason: "api_error", isError: true }),
+        );
+      }
+      assert.equal(
+        (yield* h.awaitTerminal(1)).status,
+        endedBy === "stop" ? "interrupted" : "failed",
+      );
 
       yield* TestClock.adjust("2 seconds");
       if (readBy === "none") assert.deepEqual(moves, [toolUseId]);
@@ -3815,6 +3832,59 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
       assert.include(h.harness.assistantText(), "Steer reply.");
       yield* h.harness.awaitMatchingEvent(
         () => steerStatuses()["message-steer-unread"] === "completed",
+      );
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  // A result can be held for a steer whose offer then fails; nothing else would end the turn.
+  it.effect("settles a held result when the steer offer fails", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness({
+        query: {
+          onOffer: (message, controller) =>
+            message.priority === "next"
+              ? controller
+                  .emitAndWait(
+                    F.result({ result: "Built.", userMessageUuid: controller.promptUuid(0) }),
+                  )
+                  .pipe(Effect.andThen(Effect.die("the steer offer was lost")))
+              : Effect.void,
+        },
+      });
+      const turn = yield* h.startTurn("Run the slow build.");
+      const steered = yield* Effect.exit(h.steerTurn(turn, "Steer"));
+      assert.isTrue(Exit.isFailure(steered));
+      assert.equal((yield* h.awaitTerminal(1)).status, "completed");
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  // Stop can land while a result waits for a steer; Claude dropping that steer must not complete it.
+  it.effect("keeps a stopped turn interrupted when Claude drops the steer it held for", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness({ query: { closeEndsStream: false } });
+      const turn = yield* h.startTurn("Run the build.");
+      yield* h.steerTurn(turn, "Steer", { messageId: MessageId.make("message-steer-stopped") });
+      yield* h.claude.emitAndWait(
+        F.result({ result: "Built.", userMessageUuid: h.claude.promptUuid(0) }),
+      );
+      // Stop records the turn as interrupted before it waits for the process to close.
+      yield* h.runtime
+        .interruptTurn({
+          providerThread: h.providerThread,
+          providerTurnId: h.lastProviderTurn().id,
+        })
+        .pipe(Effect.ignore, Effect.forkScoped({ startImmediately: true }));
+      yield* h.claude.emitAndWait(F.commandLifecycle(h.claude.promptUuid(1), "cancelled"));
+      yield* h.claude.endStream;
+      yield* h.awaitTerminal(1);
+      assert.deepEqual(
+        h.harness.terminals().map((event) => event.status),
+        ["interrupted"],
+      );
+      // Still unread: the orchestrator cancels it with the Stop notice when the run ends.
+      assert.deepEqual(
+        h.harness.eventsOf("steer.updated").map((event) => event.status),
+        ["pending"],
       );
     }).pipe(Effect.provide(layerAdapterTest)),
   );
