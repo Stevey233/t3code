@@ -285,6 +285,10 @@ const ProbeToolkit = Toolkit.make(
     ...probe,
     parameters: Schema.Struct({ threadId: Schema.optional(ThreadId) }),
   }),
+  Tool.make("stops_threads", {
+    ...probe,
+    parameters: Schema.Struct({ threadId: Schema.optional(ThreadId) }),
+  }),
   Tool.make("starts_threads", {
     ...probe,
     parameters: Schema.Struct({
@@ -303,6 +307,10 @@ const probeHandlers: McpToolAccess.Handlers<typeof ProbeToolkit.tools> = {
   writes: McpToolAccess.writes(() => ran, { linkedCallers: { refused: "drive the probe" } }),
   writes_with_capability: McpToolAccess.writesWithCapability(() => ran),
   writes_threads: McpToolAccess.writesThreads(
+    (input) => [input.threadId],
+    () => ran,
+  ),
+  stops_threads: McpToolAccess.stopsThreads(
     (input) => [input.threadId],
     () => ran,
   ),
@@ -350,6 +358,7 @@ export const refusedAtCompileTime = () => {
       writes: unchecked,
       writes_with_capability: unchecked,
       writes_threads: unchecked,
+      stops_threads: unchecked,
       starts_threads: unchecked,
       writes_environment: unchecked,
       writes_owner_work: unchecked,
@@ -474,6 +483,12 @@ it.layer(probeServer())("local tool access", (it) => {
       "runtime_mode_escalation_denied",
     ],
     ["writes_threads", supervised, { threadId: "thread:missing" }, "ran"],
+
+    ["stops_threads", readOnlyClient, { threadId: supervisedThreadId }, "capability_denied"],
+    ["stops_threads", supervised, { threadId: fullAccessThreadId }, "ran"],
+    ["stops_threads", plan, { threadId: supervisedThreadId }, "ran"],
+    ["stops_threads", supervisedClient, { threadId: fullAccessThreadId }, "ran"],
+    ["stops_threads", ended, { threadId: supervisedThreadId }, "parent_not_active"],
 
     ["starts_threads", supervised, {}, "approval-required/default"],
     [

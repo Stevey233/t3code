@@ -39,8 +39,10 @@ import {
   assertLiveCaller,
   assertTargetWithinLimits,
   type Caller,
+  type CallerLimits,
   loadCaller,
   readCaller,
+  STOP_LIMITS,
   unavailable,
 } from "./threadAccess.ts";
 
@@ -236,11 +238,13 @@ export const writesWithCapability = <P, A, E, R>(handle: (params: P) => Effect.E
 export const writesThreads = <P, A, E, R>(
   threads: (params: P) => ReadonlyArray<ThreadId | undefined>,
   handle: (params: P) => Effect.Effect<A, E, R>,
+  targetLimits?: CallerLimits,
 ) =>
   declare(
     (params: P) =>
       Effect.gen(function* () {
-        const caller = yield* writingCaller;
+        const loaded = yield* writingCaller;
+        const caller = { ...loaded, limits: targetLimits ?? loaded.limits };
         for (const threadId of threads(params)) {
           if (threadId === undefined || threadId === caller.scope.thread?.threadId) continue;
           const target = yield* caller.threads
@@ -266,6 +270,12 @@ export const writesThreads = <P, A, E, R>(
       }),
     () => writingCaller,
   );
+
+/** Stops or interrupts threads, whatever modes they run in. */
+export const stopsThreads = <P, A, E, R>(
+  threads: (params: P) => ReadonlyArray<ThreadId | undefined>,
+  handle: (params: P) => Effect.Effect<A, E, R>,
+) => writesThreads(threads, handle, STOP_LIMITS);
 
 const escalationDenied = (refusal: DispatchModeRefusal) =>
   new OrchestratorMcpFailure({

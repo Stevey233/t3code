@@ -1317,7 +1317,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
     }),
   );
 
-  it.effect("refuses to cancel a task whose child now runs above the parent's modes", () =>
+  it.effect("cancels a task whose child now runs above the parent's modes", () =>
     Effect.gen(function* () {
       const parentThreadId = ThreadId.make("thread:mcp-cancel-dispose-failed-parent");
       const childThreadId = ThreadId.make("thread:mcp-cancel-dispose-failed-child");
@@ -1355,11 +1355,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
 
       yield* Effect.gen(function* () {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-        const error = yield* service
-          .cancelTask(scope, { taskId, clientRequestId: "cancel-above-modes" })
-          .pipe(Effect.flip);
-        assert.equal(error.code, "runtime_mode_escalation_denied");
-        assert.deepEqual(yield* Ref.get(dispatched), []);
+        const clientRequestId = "cancel-above-modes";
+        const result = yield* service.cancelTask(scope, { taskId, clientRequestId });
+        assert.equal(result.status, "cancel_requested");
+        assert.equal((yield* Ref.get(dispatched))[0]?.type, "thread.stop");
       }).pipe(
         Effect.provide(
           layerOrchestratorMcp({
@@ -1564,16 +1563,6 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
         ),
       );
     });
-
-  it.effect("refuses to cancel a task when a task under it now runs above the parent's modes", () =>
-    Effect.gen(function* () {
-      assert.deepEqual(yield* cancelOverRaisedGrandchild(), {
-        code: "runtime_mode_escalation_denied",
-        dispatched: [],
-        stoppedBelow: false,
-      });
-    }),
-  );
 
   it.effect("stops a thread's tasks within the caller's modes", () =>
     Effect.gen(function* () {
@@ -4765,7 +4754,12 @@ describe("OrchestratorMcpService thread stop", () => {
           const childThreadId = (yield* orchestrator.getThreadProjection(threadId)).subagents[0]!
             .childThreadId!;
 
-          const stopped = yield* service.interruptThread(client, {
+          // The thread runs with full access, above this caller.
+          const caller = {
+            ...client,
+            client: { ...client.client!, access: "approval-required" as const },
+          };
+          const stopped = yield* service.interruptThread(caller, {
             threadId,
             stop: true,
             clientRequestId: "stop",

@@ -255,6 +255,12 @@ export const assertTargetWithinLimits = (
     ),
   );
 
+/** Stopping a thread only reduces activity, so a caller may stop threads above its own modes. */
+export const STOP_LIMITS: CallerLimits = {
+  runtimeMode: "full-access",
+  interactionMode: "default",
+};
+
 /** Sends refuse provider-run subagents before any dispatch or claim, so the refusal can name the parent. */
 export const assertSendableThread = (
   target: Pick<OrchestrationV2ThreadShell, "id" | "lineage" | "creationSource">,
