@@ -702,7 +702,8 @@ function makeReplayQueryRunner(
       return frame;
     }
     const message = Reflect.get(frame, "message") as Record<string, unknown>;
-    const { uuid: _uuid, ...rest } = message;
+    // Recorded transcripts predate prompt origins.
+    const { uuid: _uuid, origin: _origin, ...rest } = message;
     return { ...frame, message: rest };
   };
 

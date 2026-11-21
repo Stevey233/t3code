@@ -345,6 +345,8 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
       readonly attachments?: ProviderAdapter.ProviderAdapterTurnMessage["attachments"];
       readonly modelSelection?: ModelSelection;
       readonly appContext?: ProviderAdapter.ProviderAdapterTurnInput["appContext"];
+      readonly createdBy?: ProviderAdapter.ProviderAdapterTurnMessage["createdBy"];
+      readonly creationSource?: ProviderAdapter.ProviderAdapterTurnMessage["creationSource"];
     } = {},
   ) =>
     harness.session.steerTurn({
@@ -356,8 +358,8 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
         nativeTurnId: `turn:${turn.attemptId}`,
       }),
       message: {
-        createdBy: "user",
-        creationSource: "web",
+        createdBy: opts.createdBy ?? "user",
+        creationSource: opts.creationSource ?? "web",
         messageId:
           opts.messageId ??
           MessageId.make(`steer-${turn.attemptId}-${fake.controller.offers().length}`),
@@ -3663,6 +3665,21 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
         yield* h.steerTurn(turn, "also check $HOME/cache and $unknown-skill");
         assert.equal(h.claude.offers()[1]?.priority, "next");
       }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  // regression: #24131 Claude Code arms artifact auto-replies and `ultracode` only for human-origin turns
+  it.effect("marks only messages a user typed as human-origin prompts", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      const turn = yield* h.startTurn("Watch https://claude.ai/artifact/example");
+      yield* h.steerTurn(turn, "mobile-steer", { createdBy: "user", creationSource: "mobile" });
+      yield* h.steerTurn(turn, "agent-send", { createdBy: "agent", creationSource: "mcp" });
+
+      assert.deepEqual(
+        h.claude.offers().map((message) => message.origin),
+        [{ kind: "human" }, { kind: "human" }, undefined],
+      );
+    }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   // regression: #15708, #54965 Stop must warn about an unread steer, and foreground commands move to background when unread
