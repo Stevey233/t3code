@@ -1,5 +1,6 @@
 import * as MacPermissions from "./permissions/MacPermissions.ts";
 import { handleStdioError } from "./app/stdioErrors.ts";
+import * as LinuxTray from "./electron/LinuxTray.ts";
 
 for (const stream of [process.stdout, process.stderr]) {
   stream.on("error", (error) => handleStdioError(error, stream.fd));
@@ -106,6 +107,7 @@ const layerDesktopEnvironment = Layer.unwrap(
     );
     const platform = yield* HostProcess.Platform;
     const processArch = yield* HostProcess.Architecture;
+    if (platform === "linux") LinuxTray.install();
     return DesktopEnvironment.layer({
       dirname: __dirname,
       homeDirectory: NodeOS.homedir(),

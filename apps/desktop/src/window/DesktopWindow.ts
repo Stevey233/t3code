@@ -30,6 +30,7 @@ import { getDesktopOrigin, getDesktopUrl } from "../electron/ElectronProtocol.ts
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as LinuxTray from "../electron/LinuxTray.ts";
 import {
   MENU_ACTION_CHANNEL,
   QUIT_SHORTCUT_CHANNEL,
@@ -1455,6 +1456,16 @@ export const make = Effect.gen(function* () {
       firstRevealComplete = true;
       pendingMainReveals.delete(window);
       window.webContents.setBackgroundThrottling(true);
+      // A `--hidden` start leaves the first window in the tray; a later tray click reveals it.
+      if (
+        LinuxTray.hiddenStartPending() &&
+        LinuxTray.consumeHiddenStart(
+          window,
+          persistedSettings.mainWindowMaximized,
+          (yield* Ref.get(desktopState.closeToTray)) && (yield* linuxTrayHostAvailable),
+        )
+      )
+        return;
       if (persistedSettings.mainWindowMaximized) window.maximize();
       yield* electronWindow.reveal(window);
       yield* dismissConnectingSplash;
