@@ -1,3 +1,5 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The relaunch helper must outlive this process and its Effect runtime.
+import * as NodeChildProcess from "node:child_process";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -171,10 +173,9 @@ export const make = ElectronApp.of({
       Electron.app.exit(code);
     });
   }),
-  relaunch: Effect.fn("ElectronApp.relaunch")(function (options) {
-    return Effect.sync(() => {
-      Electron.app.relaunch(options);
-    });
+  relaunch: Effect.fn("ElectronApp.relaunch")(function* (options) {
+    if ((yield* HostProcess.Platform) === "linux") return yield* relaunchLinux(options);
+    Electron.app.relaunch(options);
   }),
   setPath: Effect.fn("ElectronApp.setPath")(function (name, path) {
     return Effect.sync(() => {
@@ -230,6 +231,44 @@ export const make = ElectronApp.of({
     });
   }),
   on: addScopedAppListener,
+});
+
+const CLOSE_INHERITED_FDS =
+  'for fd in /proc/self/fd/*; do fd=${fd##*/}; case $fd in *[!0-9]*|[012]) ;; *) eval "exec $fd>&-" ;; esac; done';
+
+// stdin reaches EOF when this process exits, so the new instance can take the single-instance lock.
+const WAIT_FOR_PARENT_EXIT_THEN_EXEC = `${CLOSE_INHERITED_FDS}; while read -r _; do :; done; exec "$@" </dev/null`;
+
+// Electron's Linux relauncher sets PR_SET_NO_NEW_PRIVS (electron/electron#41463). It is inherited
+// and irreversible, so sudo, pkexec and setuid helpers fail in the backend, terminals and agents.
+const relaunchLinux = Effect.fn("ElectronApp.relaunchLinux")(function* (
+  options: Electron.RelaunchOptions = {},
+) {
+  const { APPIMAGE, APPDIR } = yield* HostProcess.Environment;
+  const execPath = options.execPath ?? (yield* HostProcess.ExecutablePath);
+  // A restart from the window must not come back hidden in the tray.
+  const args = (options.args ?? (yield* HostProcess.Arguments).slice(1)).filter(
+    (arg) => arg !== "--hidden",
+  );
+  // The AppImage mount goes away with this process, so start the AppImage itself.
+  const fromAppImage = APPIMAGE && APPDIR && execPath.startsWith(`${APPDIR}/`);
+  const child = NodeChildProcess.spawn(
+    "bash",
+    [
+      "-p",
+      "-c",
+      WAIT_FOR_PARENT_EXIT_THEN_EXEC,
+      "t3code-relaunch",
+      fromAppImage ? APPIMAGE : execPath,
+      ...args,
+    ],
+    { detached: true, stdio: ["pipe", "inherit", "inherit"] },
+  );
+  if (child.pid === undefined) {
+    child.on("error", () => undefined);
+    return Electron.app.relaunch(options);
+  }
+  child.unref();
 });
 
 export const layer = Layer.succeed(ElectronApp, make);
