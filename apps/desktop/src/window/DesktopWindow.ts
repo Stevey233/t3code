@@ -29,6 +29,7 @@ import { getDesktopOrigin, getDesktopUrl } from "../electron/ElectronProtocol.ts
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as LinuxTray from "../electron/LinuxTray.ts";
 import {
   MENU_ACTION_CHANNEL,
   QUIT_SHORTCUT_CHANNEL,
@@ -1108,7 +1109,9 @@ export const make = Effect.gen(function* () {
     window.on("move", scheduleBoundsPersist);
     window.on("maximize", scheduleBoundsPersist);
     window.on("unmaximize", scheduleBoundsPersist);
-    window.on("close", () => {
+    LinuxTray.setMainWindow(window);
+    window.on("close", (event) => {
+      LinuxTray.handleClose(window, event);
       runFork(flushBoundsPersist);
     });
     // While a pop-out holds throttling off, this page reads as visible even when minimized or hidden.
@@ -1291,6 +1294,8 @@ export const make = Effect.gen(function* () {
       firstRevealComplete = true;
       pendingMainReveals.delete(window);
       window.webContents.setBackgroundThrottling(true);
+      // A `--hidden` start leaves the first window in the tray; a later tray show reveals it.
+      if (LinuxTray.consumeHiddenStart(window, persistedSettings.mainWindowMaximized)) return;
       if (persistedSettings.mainWindowMaximized) window.maximize();
       yield* electronWindow.reveal(window);
       yield* dismissConnectingSplash;
