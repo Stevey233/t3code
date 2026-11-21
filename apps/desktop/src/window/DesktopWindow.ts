@@ -30,6 +30,7 @@ import { getDesktopOrigin, getDesktopUrl } from "../electron/ElectronProtocol.ts
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as LinuxTray from "../electron/LinuxTray.ts";
 import { watchMusicPlayback } from "../electron/MusicPlayback.ts";
 import {
   MENU_ACTION_CHANNEL,
@@ -1023,7 +1024,9 @@ export const make = Effect.gen(function* () {
     window.on("move", scheduleBoundsPersist);
     window.on("maximize", scheduleBoundsPersist);
     window.on("unmaximize", scheduleBoundsPersist);
-    window.on("close", () => {
+    LinuxTray.setMainWindow(window);
+    window.on("close", (event) => {
+      LinuxTray.handleClose(window, event);
       runFork(flushBoundsPersist);
     });
 
@@ -1192,6 +1195,11 @@ export const make = Effect.gen(function* () {
       firstRevealComplete = true;
       pendingMainReveals.delete(window);
       window.webContents.setBackgroundThrottling(true);
+      // A `--hidden` start leaves the first window in the tray; a later tray show reveals it.
+      if (LinuxTray.consumeHiddenStart(window, persistedSettings.mainWindowMaximized)) {
+        yield* dismissConnectingSplash;
+        return;
+      }
       if (persistedSettings.mainWindowMaximized) window.maximize();
       yield* electronWindow.reveal(window);
       yield* dismissConnectingSplash;
@@ -1336,7 +1344,7 @@ export const make = Effect.gen(function* () {
       );
     });
     splash.once("ready-to-show", () => {
-      if (!splash.isDestroyed()) {
+      if (!splash.isDestroyed() && !LinuxTray.suppressSplash()) {
         splash.show();
       }
     });
