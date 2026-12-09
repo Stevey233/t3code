@@ -1816,6 +1816,11 @@ export function createServerEnvironmentAtoms<R, E>(
         );
       }),
     }),
+    // The Usage page's limits charts; it refreshes this whenever it refreshes the limits.
+    usageLimitHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:usage-limit-history",
+      tag: WS_METHODS.serverGetUsageLimitHistory,
+    }),
     resourceTelemetry: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:resource-telemetry",
       tag: WS_METHODS.subscribeResourceTelemetry,
