@@ -86,6 +86,7 @@
     "./threadSearch": "./src/threadSearch.ts",
     "./threadTitle": "./src/threadTitle.ts",
     "./usage": "./src/usage.ts",
+    "./usageLimitHistory": "./src/usageLimitHistory.ts",
     "./usageLimitSourceId": "./src/usageLimitSourceId.ts",
     "./vcs": "./src/vcs.ts",
     "./workflow": "./src/workflow.ts",

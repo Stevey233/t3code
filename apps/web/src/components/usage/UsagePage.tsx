@@ -294,6 +294,10 @@ export function UsagePage() {
                   input: { limitsOnly: true, fresh: !automatic },
                 }),
               automatic,
+            ).finally(() =>
+              appAtomRegistry.refresh(
+                serverEnvironment.usageLimitHistory({ environmentId, input: {} }),
+              ),
             );
           }
         }),
