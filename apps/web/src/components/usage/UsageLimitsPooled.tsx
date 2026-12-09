@@ -39,6 +39,12 @@ import { Button } from "../ui/button";
 import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import {
+  LimitCycleChart,
+  LimitCycleContext,
+  LimitCycleNote,
+  usePoolLimitCycle,
+} from "./LimitCycleChart";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
 import {
   collectExternalUsageLinks,
@@ -422,6 +428,26 @@ function SegmentTriggers({
     backgroundImage: `repeating-linear-gradient(135deg, transparent 0 1px, ${color} 1px 2px, transparent 2px 50%)`,
     backgroundSize: "7px 7px",
   };
+  const cycle = use(LimitCycleContext);
+  if (cycle) {
+    return (
+      <PopoverTrigger
+        handle={popover}
+        payload={payload}
+        openOnHover
+        render={
+          <button
+            type="button"
+            style={{ gridColumn: index, gridRow: 1 }}
+            aria-label={segmentLabel}
+            className="relative min-w-0 cursor-pointer rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          />
+        }
+      >
+        <LimitCycleChart cycle={cycle} color={color} refillIn={refillIn} credits={credits} />
+      </PopoverTrigger>
+    );
+  }
   return (
     <>
       <PopoverTrigger
@@ -653,6 +679,7 @@ function PoolWindowCard({
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const m = useMessages();
+  const cycle = usePoolLimitCycle(pool, now);
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
   return (
     <div className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border/60 p-4 md:grid-cols-[11rem_minmax(0,1fr)]">
@@ -685,8 +712,11 @@ function PoolWindowCard({
             </T>
           </span>
         ) : null}
+        {cycle ? <LimitCycleNote cycle={cycle} /> : null}
       </div>
-      <PoolBar pool={pool} color={color} now={now} />
+      <LimitCycleContext value={cycle}>
+        <PoolBar pool={pool} color={color} now={now} />
+      </LimitCycleContext>
       {description ? (
         <p className="text-xs text-muted-foreground md:col-span-2">{description}</p>
       ) : null}
