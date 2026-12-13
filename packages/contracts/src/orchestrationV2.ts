@@ -758,7 +758,7 @@ const LEADING_COMMAND = /^\s*(?:\/|\p{Sc}[a-zA-Z0-9:_-]*[a-zA-Z])/u;
 /**
  * Who sent a message, in a line the model reads before its text, or the text unchanged when a
  * person typed it. Providers parse slash commands and skill mentions such as `$deploy` from the
- * start of a prompt, so those stay as sent.
+ * start of a prompt. History is context and never runs as a command.
  */
 export function withMessageSenderNote(
   message: {
@@ -769,6 +769,7 @@ export function withMessageSenderNote(
     readonly linkedSender?: OrchestrationV2LinkedSender | undefined;
   },
   text: string,
+  delivery: "prompt" | "context" = "prompt",
 ): string {
   const agent = message.createdBy === "agent";
   const note =
@@ -781,7 +782,19 @@ export function withMessageSenderNote(
           : agent && message.creationSource === "mcp"
             ? "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]"
             : undefined;
-  if (note === undefined || LEADING_COMMAND.test(text)) return text;
+  if (note === undefined) return text;
+  if (delivery === "prompt" && LEADING_COMMAND.test(text)) {
+    const command = text.trim();
+    if (
+      agent &&
+      command.startsWith("/") &&
+      !/^\/(?:compact|logout)$/iu.test(command) &&
+      parseGoalCommand({ text }) === null
+    ) {
+      return `${text}\n\n${note}`;
+    }
+    return text;
+  }
   return text === "" ? note : `${note}\n\n${text}`;
 }
 

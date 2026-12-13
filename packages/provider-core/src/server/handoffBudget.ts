@@ -156,7 +156,7 @@ export function historicalMessage(
   let text: string;
   switch (item.type) {
     case "user_message":
-      text = withMessageSenderNote(item, item.text);
+      text = withMessageSenderNote(item, item.text, "context");
       break;
     case "assistant_message":
       text = item.text;

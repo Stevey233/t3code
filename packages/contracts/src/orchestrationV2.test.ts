@@ -613,7 +613,13 @@ describe("withMessageSenderNote", () => {
   } as const;
   it.each([
     [thread, "Hi", '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]\n\nHi'],
-    [thread, " /git/review staged", " /git/review staged"],
+    [
+      thread,
+      " /git/review staged",
+      ' /git/review staged\n\n[T3 Code: the agent in T3 thread "t" sent this message, not the user.]',
+    ],
+    [thread, "/compact", "/compact"],
+    [thread, "/goal pause", "/goal pause"],
     [thread, "$deploy ship it", "$deploy ship it"],
     [
       {
