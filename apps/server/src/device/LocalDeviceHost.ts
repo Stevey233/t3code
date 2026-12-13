@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts/device";
 // The hub runs at origin root; T3 strips its prefix and the Device panel derives stream URLs from it.
 import { waitForHttpReady } from "@t3tools/shared/httpReadiness";
+import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   resolveNodeExecutable,
@@ -280,6 +281,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
   const environment = yield* HostProcess.Environment;
   const workingDirectory = yield* HostProcess.WorkingDirectory;
   const hostPlatform = yield* HostProcess.Platform;
+  const agentScope = yield* AgentScope;
   // Resolved per use: the desktop shell snapshot can select another SDK after the host exists.
   const currentSdk = androidSdk.pipe(
     Effect.provideService(FileSystem.FileSystem, fs),
@@ -468,14 +470,24 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
       ),
     );
     const origin = `http://127.0.0.1:${port}`;
+    // The hub starts the emulator as its child. In the server's cgroup, an emulator's
+    // gigabytes make systemd-oomd pick and kill the whole app under memory pressure.
+    const launch = yield* agentScope.wrap({
+      command: nodePath,
+      args: [],
+      name: "device-hub",
+      // A booted emulator outlives a server restart, as it did in the server's cgroup.
+      survivesRestart: true,
+    });
     const scope = yield* Scope.make("sequential");
     // The hub is not recorded yet; stop it on failure or interruption from spawn onward.
     return yield* Effect.gen(function* () {
       const child = yield* spawner
         .spawn(
           ChildProcess.make(
-            nodePath,
+            launch.command,
             [
+              ...launch.args,
               ...deviceHubNodeArgs(hubTool.entryPath, hostPlatform),
               "--port",
               String(port),
@@ -667,10 +679,17 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
       if (!alive) yield* fs.remove(daemonFilePath(), { force: true }).pipe(Effect.ignore);
     }
     // No `daemon start` exists; `devices` is the cheapest command that starts and awaits it.
+    // The daemon it leaves behind stays in the scope, out of the server's cgroup.
+    const launch = yield* agentScope.wrap({
+      command: nodePath,
+      args: [agentTool.entryPath, "devices", "--json"],
+      name: "device-agent",
+      survivesRestart: true,
+    });
     const runResult = yield* runner
       .run({
-        command: nodePath,
-        args: [agentTool.entryPath, "devices", "--json"],
+        command: launch.command,
+        args: launch.args,
         env: daemonEnvironment,
         timeout: Duration.millis(DAEMON_READY_TIMEOUT_MS),
         timeoutBehavior: "timedOutResult",
