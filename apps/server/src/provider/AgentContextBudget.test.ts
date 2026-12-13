@@ -105,6 +105,8 @@ import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
 import budget from "./agentContextBudget.json" with { type: "json" };
+// The fork's own text adds these bytes; keeping them apart leaves upstream's file unchanged for rebases.
+import forkBytes from "./agentContextBudget.stevey.json" with { type: "json" };
 
 const layerOfflineHttpClient = Layer.succeed(
   HttpClient.HttpClient,
@@ -384,7 +386,12 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
       expect(
         measured,
         "Set agentContextBudget.json to the measured values. Before you cut text to fit, run the evals that cover it (evals/README.md).",
-      ).toEqual(budget);
+      ).toEqual({
+        claudeSystemAppendBytes: budget.claudeSystemAppendBytes + forkBytes.claudeSystemAppendBytes,
+        codexAdditionalContextBytes:
+          budget.codexAdditionalContextBytes + forkBytes.codexAdditionalContextBytes,
+        mcpToolListJsonBytes: budget.mcpToolListJsonBytes + forkBytes.mcpToolListJsonBytes,
+      });
     }),
   );
 });
