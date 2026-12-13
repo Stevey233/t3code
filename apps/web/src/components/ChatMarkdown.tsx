@@ -259,7 +259,10 @@ import {
 } from "./chat/ChatMarkdownMedia";
 import { MarkdownExternalLinkContent } from "./chat/MarkdownExternalLink";
 import { MarkdownFileLink } from "./chat/MarkdownFileLink";
-import { canUseMarkdownFileShellActions } from "./chat/MarkdownFileLink.logic";
+import {
+  canUseMarkdownFileShellActions,
+  opensInSystemBrowser,
+} from "./chat/MarkdownFileLink.logic";
 import { markdownFileChips, type MarkdownLinkBase } from "./chat/markdownFileChips";
 import { handleMarkdownFragmentClick } from "./chat/markdownFragments";
 import { markdownUrlTransform } from "./chat/markdownUrlTransform";
@@ -1365,6 +1368,20 @@ function useChatMarkdownState(
                     markdownFileEditorTarget(fileLinkMeta, await resolveHostPath()),
                   )
               : undefined
+        }
+        onOpenInSystemBrowser={
+          // The file manager command (xdg-open, open, explorer) hands an HTML file to the browser.
+          opensInSystemBrowser(fileLinkMeta.filePath) &&
+          environmentId !== null &&
+          isClientHost &&
+          canOperateHost &&
+          availableEditors.includes("file-manager")
+            ? async () =>
+                openInEditor({
+                  environmentId,
+                  input: { cwd: (await resolveHostPath()).absolutePath, editor: "file-manager" },
+                })
+            : undefined
         }
         resolveDragPath={async () =>
           resolveLiteralFilePath((await resolveHostPath()).absolutePath, cwd ?? "")

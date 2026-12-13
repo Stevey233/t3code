@@ -61,3 +61,8 @@ export function shouldUseMarkdownFileBrowserPrimaryAction(input: {
 }): boolean {
   return input.canOpenInBrowser && !input.canOpenInEditor && !input.canOpenInPanel;
 }
+
+/** Local HTML files a chat link opens in the system's default browser instead of the file panel. */
+export function opensInSystemBrowser(path: string): boolean {
+  return /\.html?$/i.test(path.split(/[?#]/, 1)[0] ?? "");
+}
