@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as NodePath from "@effect/platform-node/NodePath";
+import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -50,6 +51,7 @@ const agentFixture = Effect.fn("agentFixture")(function* (
     cleanup: Effect.void,
     spawnedEnvironments: [] as Array<ChildProcess.CommandOptions["env"]>,
     spawnedArgs: [] as Array<ReadonlyArray<unknown>>,
+    spawnedCommands: [] as Array<string>,
   };
   const daemonStopRequested = yield* Deferred.make<ReadonlyArray<string>>();
   const stateDir = agentDeviceStateDir(path, path.join(baseDir, "userdata"));
@@ -82,6 +84,7 @@ const agentFixture = Effect.fn("agentFixture")(function* (
             Effect.sync(() => {
               if (command._tag !== "StandardCommand") return;
               hub.spawnedArgs.push(command.args);
+              hub.spawnedCommands.push(command.command);
               hub.spawnedEnvironments.push(command.options.env);
             }),
           ),
@@ -244,6 +247,42 @@ describe("AgentDevice startup", () => {
         path.join(baseDir, "userdata", "device", "hub"),
       );
       expect((yield* host.current)?.hub.token).toBe("hub-token");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("starts the hub and the agent daemon in scopes that outlive a server restart", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const scoped: Array<{ name: string; survivesRestart: boolean | undefined }> = [];
+      const { host, hub, runs } = yield* agentFixture((stateDir) =>
+        fs
+          .writeFileString(
+            `${stateDir}/daemon.json`,
+            JSON.stringify({ httpPort: 12345, token: "token" }),
+          )
+          .pipe(Effect.orDie, Effect.as(processOutput(0))),
+      ).pipe(
+        Effect.provideService(AgentScope, {
+          ...AgentScope.defaultValue(),
+          wrap: ({ command, args, name, survivesRestart }) =>
+            Effect.sync(() => {
+              scoped.push({ name, survivesRestart });
+              return { command: "scope-launcher", args: [name, command, ...args] };
+            }),
+        }),
+      );
+      yield* host.ensureAgentReady(() => Effect.void);
+
+      expect(scoped).toEqual([
+        { name: "device-hub", survivesRestart: true },
+        { name: "device-agent", survivesRestart: true },
+      ]);
+      expect(hub.spawnedCommands).toEqual(["scope-launcher"]);
+      expect(hub.spawnedArgs[0]?.slice(0, 2)).toEqual(["device-hub", process.execPath]);
+      expect(hub.spawnedArgs[0]).toContain("--require-token");
+      const daemonStart = runs.find((run) => run.args.includes("devices"));
+      expect(daemonStart?.command).toBe("scope-launcher");
+      expect(daemonStart?.args.slice(0, 2)).toEqual(["device-agent", process.execPath]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
