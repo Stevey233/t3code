@@ -32,6 +32,7 @@ import * as Semaphore from "effect/Semaphore";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
+import * as DeviceService from "../device/DeviceService.ts";
 import * as GitManager from "../git/GitManager.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
@@ -380,6 +381,7 @@ export const make = Effect.gen(function* () {
     quietOpenReadAt.clear();
   });
   const terminals = yield* TerminalManager.TerminalManager;
+  const devices = yield* DeviceService.DeviceService;
   const projectScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
   // Repeated thread.settled retains settledAt; run the action only once per settlement.
   const settleActionRunAt = new Map<ThreadId, number>();
@@ -846,6 +848,30 @@ export const make = Effect.gen(function* () {
     { readonly worktreePath: string; readonly settledAt: DateTime.Utc }
   >();
 
+  // The settled check runs under the device lock, so a thread re-engaged while a release waits
+  // keeps its devices.
+  const releaseSettledThreadDevices = Effect.fn(
+    "ThreadSettlementServiceV2.releaseSettledThreadDevices",
+  )(function* (threadId: ThreadId) {
+    const when = projections
+      .getThread(threadId)
+      .pipe(
+        Effect.map((thread) => thread.deletedAt === null && thread.settledOverride === "settled"),
+      );
+    for (const input of yield* devices.closesForThread(threadId)) {
+      yield* devices
+        .close(input, { when })
+        .pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("releasing a settled thread's device failed", { ...input, error }),
+          ),
+        );
+    }
+  });
+  // Releases wait on the device lock a starting host can hold for minutes, so they run beside
+  // the event loop instead of stalling every other thread's settle cleanup.
+  const deviceReleases = yield* FiberSet.make<void>();
+
   // Skip settle scripts in shared checkouts where other threads may still work.
   const runSettleScript = Effect.fn("ThreadSettlementServiceV2.runSettleScript")(
     function* (threadId: ThreadId, queuedAt: DateTime.Utc) {
@@ -1000,6 +1026,7 @@ export const make = Effect.gen(function* () {
           ? settled.settledAt
           : null;
       yield* terminals.closeOnSettle({ threadId });
+      yield* releaseSettledThreadDevices(threadId).pipe(FiberSet.run(deviceReleases));
       if (settledAt === null) return;
       yield* runSettleScript(threadId, settledAt).pipe(FiberSet.run(settleScriptRuns));
     },
@@ -1132,6 +1159,9 @@ export const make = Effect.gen(function* () {
 
   return {
     start,
-    drain: Effect.andThen(fullSweeps.drain, FiberSet.awaitEmpty(threadSweeps)),
+    drain: fullSweeps.drain.pipe(
+      Effect.andThen(FiberSet.awaitEmpty(threadSweeps)),
+      Effect.andThen(FiberSet.awaitEmpty(deviceReleases)),
+    ),
   } satisfies ThreadSettlementServiceV2["Service"];
 });

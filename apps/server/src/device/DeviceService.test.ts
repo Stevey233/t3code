@@ -630,6 +630,29 @@ const layerSecretResolver = Layer.succeed(SecretResolver.SecretResolver, {
   invalidate: () => Effect.void,
 });
 
+it.effect("cancels a pending device open when the thread closes its devices during boot", () =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<void>();
+    const finish = yield* Deferred.make<void>();
+    const { service, requests } = yield* fixture(
+      Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(finish))),
+    );
+    const threadId = ThreadId.make("thread-settling-during-boot");
+    yield* service.configure({ enabled: true });
+    const opening = yield* service
+      .open({ threadId, deviceId: "Pixel_API_35", platform: "android" })
+      .pipe(Effect.result, Effect.forkChild);
+    yield* Deferred.await(started);
+    expect(yield* service.closesForThread(threadId)).toEqual([{ threadId, hostId: "local" }]);
+    yield* service.close({ threadId, hostId: "local" });
+    yield* Deferred.succeed(finish, undefined);
+    expect((yield* Fiber.join(opening))._tag).toBe("Failure");
+    expect(yield* service.closesForThread(threadId)).toEqual([]);
+    // Booted for a thread that is gone, it would otherwise keep running unowned.
+    expect(requests.some((url) => url.endsWith("/shutdown"))).toBe(true);
+  }),
+);
+
 it.effect.each([
   {
     case: "keeps it on a host that can miss a device for one listing",
@@ -1442,6 +1465,26 @@ describe("agent session release on close", () => {
       const other = ThreadId.make("other");
       const session = yield* openClaim(service, threadId);
       yield* openClaim(service, other, session.deviceId);
+      const locked = yield* Deferred.make<void>();
+      const unlock = yield* Deferred.make<void>();
+      const holder = yield* service
+        .withLifecycleLock(
+          Deferred.succeed(locked, undefined).pipe(Effect.andThen(Deferred.await(unlock))),
+        )
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(locked);
+      let reengaged = false;
+      const closing = yield* service
+        .close({ threadId, deviceId: session.deviceId }, { when: Effect.sync(() => !reengaged) })
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      reengaged = true;
+      yield* Deferred.succeed(unlock, undefined);
+      yield* Fiber.join(closing);
+      yield* Fiber.join(holder);
+      expect((yield* service.state).sessions.map((entry) => entry.threadId)).toEqual([
+        threadId,
+        other,
+      ]);
       yield* service.close({ threadId, deviceId: session.deviceId });
       yield* service.close({ threadId, deviceId: session.deviceId });
       const name = yield* agentDeviceSession(threadId, session.hostId, session.deviceId).pipe(

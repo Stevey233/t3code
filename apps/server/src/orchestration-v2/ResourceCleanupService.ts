@@ -93,12 +93,9 @@ export const layer = Layer.effect(
       cleanupDevices: Effect.fn("ResourceCleanupService.cleanupDevices")(function* (
         threadId: ThreadId,
       ) {
-        // One close per session, so a reconnecting host does not keep the other hosts' claims.
-        const sessions = yield* devices.sessionsForThread(threadId);
         const [, failures] = yield* Effect.partition(
-          sessions,
-          (session) =>
-            devices.close({ threadId, hostId: session.hostId, deviceId: session.deviceId }),
+          yield* devices.closesForThread(threadId),
+          (input) => devices.close(input),
           { concurrency: 1 },
         );
         const [failure] = failures;

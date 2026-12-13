@@ -58,6 +58,7 @@ import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { flow } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
@@ -146,6 +147,11 @@ export interface DeviceScreenshot {
 
 export interface DeviceReadiness extends DeviceHost.DeviceHostReady {
   readonly hostId: DeviceHostId;
+}
+
+export interface DeviceCloseOptions<E> {
+  /** Runs under the lifecycle lock; false releases nothing. */
+  readonly when?: Effect.Effect<boolean, E>;
 }
 
 export interface DeviceAgentReadiness extends DeviceReadiness {
@@ -242,7 +248,10 @@ export class DeviceService extends Context.Service<
       input: DeviceOpenInput,
       context?: DeviceHost.DeviceOpenContext,
     ) => Effect.Effect<DeviceSession, DeviceError>;
-    readonly close: (input: DeviceCloseInput) => Effect.Effect<void, DeviceError>;
+    readonly close: <E = never>(
+      input: DeviceCloseInput,
+      options?: DeviceCloseOptions<E>,
+    ) => Effect.Effect<void, DeviceError | E>;
     readonly stopLocalHelpers: Effect.Effect<void>;
     readonly shutdown: (input: DeviceShutdownInput) => Effect.Effect<void, DeviceError>;
     readonly detail: (input: DeviceDetailInput) => Effect.Effect<DeviceDetail, DeviceError>;
@@ -281,6 +290,10 @@ export class DeviceService extends Context.Service<
     ) => Effect.Effect<DeviceAgentReadiness | null, DeviceError>;
     readonly currentReadiness: (hostId?: DeviceHostId) => Effect.Effect<DeviceReadiness | null>;
     readonly sessionsForThread: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<DeviceSession>>;
+    /** One `close` per session, so an unreachable host does not keep the others, and one per host still opening. */
+    readonly closesForThread: (
+      threadId: ThreadId,
+    ) => Effect.Effect<ReadonlyArray<DeviceCloseInput>>;
     /**
      * Other threads' sessions on a device that were handed their own agent-device session, so
      * they may hold the daemon's claim on it. A session the host leases to every thread never is.
@@ -395,6 +408,19 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
   const boundLaunchers = new Map<string, string>();
   /** Launchers on a session the host leases to every thread; the host ends it, not a retiring thread. */
   const hostSessionLaunchers = new Set<string>();
+  interface PendingDeviceOpen {
+    readonly input: DeviceOpenInput;
+    readonly host: DeviceHost.DeviceHost["Service"];
+    resolvedDeviceId?: DeviceId;
+    /** A device this open booted, which has no owner until the open publishes its session. */
+    booted?: {
+      readonly ready: DeviceReadiness;
+      readonly deviceId: DeviceId;
+      readonly platform: DevicePlatform;
+    };
+    cancelled: boolean;
+  }
+  const pendingOpens = new Set<PendingDeviceOpen>();
   // Binding and pruning read sessions under the lock, so neither acts on a session list the other has outdated.
   // A retired session's agent-device session ends before its launcher goes, and a reopen of the same
   // device waits for the lock, so the close cannot end the reopened session.
@@ -984,9 +1010,65 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     }
   });
 
-  const open: DeviceService["Service"]["open"] = Effect.fn("DeviceService.open")(
+  const shutdownUnclaimed = (
+    booted: NonNullable<PendingDeviceOpen["booted"]>,
+    opening: PendingDeviceOpen,
+  ) =>
+    lifecycleLock.withPermit(
+      Effect.gen(function* () {
+        const { state } = yield* SynchronizedRef.get(stateRef);
+        const claimed =
+          state.sessions.some(
+            (session) => session.hostId === opening.host.id && session.deviceId === booted.deviceId,
+          ) ||
+          [...pendingOpens].some(
+            (pending) =>
+              pending !== opening &&
+              pending.host.id === opening.host.id &&
+              (pending.input.deviceId === booted.deviceId ||
+                pending.resolvedDeviceId === booted.deviceId),
+          );
+        if (claimed) return;
+        yield* shutdownDevice(booted.ready, booted.deviceId, booted.platform).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Device shutdown after a failed open failed", { cause }),
+          ),
+        );
+      }),
+    );
+
+  /** Lets `close` cancel an open that is still booting; a device booted for a failed open is shut down. */
+  const trackPendingOpen = (input: DeviceOpenInput, host: DeviceHost.DeviceHost["Service"]) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const pending: PendingDeviceOpen = { input, host, cancelled: false };
+        pendingOpens.add(pending);
+        return pending;
+      }),
+      (pending, exit) =>
+        (Exit.isFailure(exit) && pending.booted !== undefined
+          ? shutdownUnclaimed(pending.booted, pending)
+          : Effect.void
+        ).pipe(Effect.ensuring(Effect.sync(() => pendingOpens.delete(pending)))),
+    );
+
+  const assertNotCancelled = (pending: PendingDeviceOpen) =>
+    pending.cancelled
+      ? Effect.fail(
+          new DeviceHostUnavailableError({
+            hostId: pending.host.id,
+            hostLabel: pending.host.label,
+            reason: "Device open was cancelled because the thread closed its devices.",
+          }),
+        )
+      : Effect.void;
+
+  const open: (
+    ...args: Parameters<DeviceService["Service"]["open"]>
+  ) => Effect.Effect<DeviceSession, DeviceError, Scope.Scope> = Effect.fn("DeviceService.open")(
     function* (input, context) {
       const host = yield* resolveHost(input.hostId);
+      const pending = yield* trackPendingOpen(input, host);
       yield* ensurePlatform(host, input.platform);
       const ready = yield* readiness(host.id);
       let state = yield* refresh(ready);
@@ -1022,7 +1104,9 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
           });
         }
       }
+      pending.resolvedDeviceId = device.id;
       if (!device.booted && input.boot !== false) {
+        yield* assertNotCancelled(pending);
         const booting = { ...device, threadId: input.threadId };
         yield* publish((current) => ({
           ...current,
@@ -1043,6 +1127,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
             })),
           ),
         );
+        pending.booted = { ready, deviceId: bootedId, platform: device.platform };
         state = yield* refresh(ready);
         const bootedPlatform = device.platform;
         const status = state.hostStatuses[host.id];
@@ -1055,6 +1140,8 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
         if (!device) {
           return yield* missingAfterRefresh(state, host.id, bootedId, bootedPlatform);
         }
+        pending.resolvedDeviceId = device.id;
+        pending.booted = { ready, deviceId: device.id, platform: device.platform };
       } else if (device.booted) {
         yield* ready.devices.attach(device);
       }
@@ -1075,6 +1162,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       };
       yield* lifecycleLock.withPermit(
         Effect.gen(function* () {
+          yield* assertNotCancelled(pending);
           if (!(yield* readDeviceSettings).enabled)
             return yield* new DeviceHostUnavailableError({
               hostId: host.id,
@@ -1128,10 +1216,22 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
   });
 
   const close: DeviceService["Service"]["close"] = Effect.fn("DeviceService.close")(
-    function* (input) {
+    function* (input, options) {
       // Open publishes under the same lock; an old close must not release a reopened claim.
       const closing = yield* lifecycleLock.withPermit(
         Effect.gen(function* () {
+          if (options?.when && !(yield* options.when)) return [];
+          for (const pending of pendingOpens) {
+            if (
+              pending.input.threadId === input.threadId &&
+              (input.hostId === undefined || pending.host.id === input.hostId) &&
+              (input.deviceId === undefined ||
+                pending.input.deviceId === input.deviceId ||
+                pending.resolvedDeviceId === input.deviceId)
+            ) {
+              pending.cancelled = true;
+            }
+          }
           const { state } = yield* SynchronizedRef.get(stateRef);
           const inScope = state.sessions.filter(
             (session) =>
@@ -1316,6 +1416,22 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       }),
     );
   });
+
+  const closesForThread: DeviceService["Service"]["closesForThread"] = Effect.fnUntraced(
+    function* (threadId) {
+      // Read before the sessions: an open stops being pending only after it publishes its session.
+      const openingHosts = new Set(
+        [...pendingOpens]
+          .filter((pending) => pending.input.threadId === threadId)
+          .map((pending) => pending.host.id),
+      );
+      const sessions = yield* sessionsForThread(threadId);
+      return [
+        ...sessions.map(({ hostId, deviceId }) => ({ threadId, hostId, deviceId })),
+        ...[...openingHosts].map((hostId) => ({ threadId, hostId })),
+      ];
+    },
+  );
 
   const locate = <T extends { readonly hostId: DeviceHostId }>(
     state: DeviceServiceState,
@@ -1532,7 +1648,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       subscribe: PubSub.subscribe(statePubSub),
       configure,
       list,
-      open,
+      open: flow(open, Effect.scoped),
       close,
       stopLocalHelpers: lifecycleLock.withPermit(
         hosts.get(LOCAL_DEVICE_HOST_ID)?.stop ?? Effect.void,
@@ -1548,6 +1664,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       agentReadinessIfSupported,
       currentReadiness,
       sessionsForThread,
+      closesForThread,
       agentClaims,
       releaseIdleClaim,
     }),
