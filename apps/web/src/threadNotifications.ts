@@ -101,17 +101,43 @@ function loadNotificationBuffer(context: AudioContext, url: string): Promise<Aud
   return buffer;
 }
 
+// A running AudioContext keeps an OS output stream open, which keeps the audio device busy and
+// reads as "audio playing" to idle and sleep monitors. It is suspended whenever no alert needs it.
+let unlocked = false;
+/** Alerts between their call and the end of their sound; the context is suspended at zero. */
+let holds = 0;
+let suspending: Promise<void> = Promise.resolve();
+
+function suspendIfIdle(context: AudioContext) {
+  if (holds > 0) return;
+  suspending = context.suspend().catch(() => undefined);
+}
+
+function release(context: AudioContext) {
+  holds -= 1;
+  suspendIfIdle(context);
+}
+
 /** Called from a gesture so browsers allow later background playback. */
 export function unlockNotificationAudio() {
   // Firefox's dom.webaudio.enabled=false removes AudioContext.
   if (typeof AudioContext === "undefined") return;
   const firstUnlock = audioContext === undefined;
   audioContext ??= new AudioContext();
-  void audioContext.resume().catch(() => undefined);
+  const context = audioContext;
+  if (!unlocked) {
+    void context.resume().then(
+      () => {
+        unlocked = true;
+        suspendIfIdle(context);
+      },
+      () => undefined,
+    );
+  }
   if (!firstUnlock) return;
   // Fetch and decode during interaction so the first alert is ready when the thread finishes.
   for (const url of [completionUrl, inputUrl]) {
-    void loadNotificationBuffer(audioContext, url).catch(() => undefined);
+    void loadNotificationBuffer(context, url).catch(() => undefined);
   }
 }
 
@@ -119,20 +145,32 @@ export async function playNotificationSound(
   kind: "completion" | "input",
   shouldPlay: () => boolean,
 ) {
-  if (!audioContext || audioContext.state !== "running") return;
+  // Before a gesture unlocks audio, resume() can stay pending until some later, unrelated
+  // gesture, which would then play this stale alert.
+  if (!audioContext || !unlocked) return;
   const context = audioContext;
   const url = kind === "completion" ? completionUrl : inputUrl;
+  // Held from the start so no suspend is issued while this alert is on its way to playing.
+  holds += 1;
+  let playing = false;
   try {
     const decoded = await loadNotificationBuffer(context, url);
+    if (!shouldPlay()) return;
+    await suspending;
+    if (context.state !== "running") await context.resume();
     if (!shouldPlay() || context.state !== "running") return;
     // Coalesce same-sound bursts after decode to avoid clipping; input and completion alerts keep separate slots.
     if (context.currentTime < (playingUntil.get(url) ?? 0)) return;
     const source = context.createBufferSource();
     source.buffer = decoded;
     source.connect(context.destination);
+    source.onended = () => release(context);
     source.start();
+    playing = true;
     playingUntil.set(url, context.currentTime + decoded.duration);
   } catch {
     // A failed load is retried on the next alert.
+  } finally {
+    if (!playing) release(context);
   }
 }
