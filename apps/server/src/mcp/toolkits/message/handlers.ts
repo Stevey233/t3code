@@ -43,6 +43,12 @@ const makeHandlers = Effect.sync(() => {
         message: "Shown to the user. Don't repeat it.",
       }),
     ),
+    ask_user_async: McpToolAccess.actsAsCaller(() =>
+      Effect.succeed({
+        message:
+          "Posted. Keep working; any reply arrives later as a new user message, and may never come.",
+      }),
+    ),
     message_user: McpToolAccess.actsAsCaller((input) =>
       Effect.gen(function* () {
         const thread = yield* requireCaptain();

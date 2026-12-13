@@ -1053,6 +1053,12 @@ export const layerWithOptions = (
             if (Option.getOrElse(backgroundWait, () => false)) {
               capabilities.add("background-wait");
             }
+            const asyncQuestions = yield* registry.get(providerInstanceId).pipe(
+              Effect.flatMap((adapter) => adapter.getCapabilities()),
+              Effect.map((adapter) => !captain && adapter.tools.supportsAsyncQuestions === true),
+              Effect.orElseSucceed(() => false),
+            );
+            if (asyncQuestions) capabilities.add("async-questions");
             const existing = yield* mcpSessions.read(threadId);
             if (existing !== undefined) {
               // Reserve before async validation so release cannot revoke between validation and reservation.
@@ -1077,6 +1083,7 @@ export const layerWithOptions = (
                 // A failed capability read cannot tell that the live credential is wrong.
                 (Option.isNone(backgroundWait) ||
                   resolved.capabilities.has("background-wait") === backgroundWait.value) &&
+                (!asyncQuestions || resolved.capabilities.has("async-questions")) &&
                 // A credential issued while the lineage read failed is replaced once it works.
                 (resolved.thread.subagent === true) === subagent &&
                 resolved.capabilities.has("captain") === captain

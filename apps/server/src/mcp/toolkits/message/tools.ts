@@ -1,5 +1,7 @@
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
+  ASK_USER_ASYNC_TOOL_NAME,
   MESSAGE_USER_TOOL_NAME,
   SEND_TO_USER_MAX_LENGTH,
   SEND_TO_USER_TOOL_NAME,
@@ -114,4 +116,49 @@ const UserStatusUpdateTool = Tool.make(USER_STATUS_UPDATE_TOOL_NAME, {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainsOnly)
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 
-export const MessageToolkit = Toolkit.make(SendToUserTool, MessageUserTool, UserStatusUpdateTool);
+// The Claude adapter turns a successful call into a question card answered by a later user message.
+const AskUserAsyncTool = Tool.make(ASK_USER_ASYNC_TOOL_NAME, {
+  description:
+    "Ask the user one to four questions without stopping your work. Returns at once; any reply arrives later as a new user message, during this turn or after it, or never. Use it when you can keep working meanwhile: pick a sensible default, name it in the question, and continue with it. Use AskUserQuestion only when no useful step remains until the user answers. Main agent only: a subagent's question is not shown, so put it in your report.",
+  parameters: Schema.Struct({
+    questions: Schema.Array(
+      Schema.Struct({
+        question: TrimmedNonEmptyString.annotate({
+          description: "The full question, readable on its own.",
+        }),
+        header: Schema.optional(TrimmedNonEmptyString).annotate({
+          description: "A short label, up to 12 characters.",
+        }),
+        options: Schema.optional(
+          Schema.Array(
+            Schema.Struct({
+              label: TrimmedNonEmptyString,
+              description: Schema.optional(TrimmedNonEmptyString),
+            }),
+          ).check(Schema.isMaxLength(4)),
+        ).annotate({ description: "Suggested answers. The user can always write their own." }),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
+  }),
+  success: Schema.Struct({ message: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+  ],
+})
+  .annotate(Tool.Title, "Ask the user without waiting")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutAsyncQuestions)
+  .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
+
+export const MessageToolkit = Toolkit.make(
+  SendToUserTool,
+  MessageUserTool,
+  UserStatusUpdateTool,
+  AskUserAsyncTool,
+);

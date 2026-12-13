@@ -109,6 +109,8 @@ import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
 import budget from "./agentContextBudget.json" with { type: "json" };
+// The fork's own tool adds these bytes; keeping them apart leaves upstream's file unchanged for rebases.
+import forkBytes from "./agentContextBudget.stevey.json" with { type: "json" };
 
 const layerOfflineHttpClient = Layer.succeed(
   HttpClient.HttpClient,
@@ -344,7 +346,7 @@ const codexAdditionalContext = () =>
 it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
   // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.
   it.effect(
-    "only t3_background_wait, request_secret, and the message and status tools ask Claude Code to load them up front",
+    "only t3_background_wait, request_secret, and the message, question and status tools ask Claude Code to load them up front",
     () =>
       Effect.gen(function* () {
         const mcp = yield* McpServer.McpServer;
@@ -357,6 +359,7 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
           ["send_to_user", { "anthropic/alwaysLoad": true }],
           ["message_user", { "anthropic/alwaysLoad": true }],
           ["user_status_update", { "anthropic/alwaysLoad": true }],
+          ["ask_user_async", { "anthropic/alwaysLoad": true }],
         ]);
       }),
   );
@@ -393,7 +396,10 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
       expect(
         measured,
         "Set agentContextBudget.json to the measured values. Before you cut text to fit, run the evals that cover it (evals/README.md).",
-      ).toEqual(budget);
+      ).toEqual({
+        ...budget,
+        mcpToolListJsonBytes: budget.mcpToolListJsonBytes + forkBytes.mcpToolListJsonBytes,
+      });
     }),
   );
 });

@@ -28,6 +28,7 @@ const ALL_MCP_CAPABILITIES = [
   "issues",
   "background-wait",
   "captain",
+  "async-questions",
 ] as const;
 export type McpCapability = (typeof ALL_MCP_CAPABILITIES)[number];
 
@@ -270,6 +271,13 @@ export const captainsOnly = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope === undefined || scope.capabilities.has("captain");
+};
+
+/** `McpSchema.EnabledWhen` for tools only threads whose adapter posts async question cards may see. */
+export const hiddenWithoutAsyncQuestions = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread !== undefined && scope.capabilities.has("async-questions");
 };
 
 /** `McpSchema.EnabledWhen` for tools only a client outside a thread drives, such as the CLI. */

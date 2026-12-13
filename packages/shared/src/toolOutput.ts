@@ -23,6 +23,7 @@ export const MESSAGE_USER_TOOL_NAME = "message_user";
 export const USER_STATUS_UPDATE_TOOL_NAME = "user_status_update";
 /** Starts the id of the timeline marker for a thread that became, or stopped being, a captain. */
 export const CAPTAIN_ROLE_ITEM_PREFIX = "turn-item:captain-role:";
+export const ASK_USER_ASYNC_TOOL_NAME = "ask_user_async";
 const HOME_WIDGET_SET_TOOL_NAME = "t3_widget_set";
 // 4,000 UTF-16 units stay inside MAX_PARSED_BYTES even as 3-byte characters.
 export const SEND_TO_USER_MAX_LENGTH = 4_000;
