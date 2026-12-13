@@ -50,6 +50,8 @@ interface MarkdownFileLinkProps {
   theme: "light" | "dark";
   threadRef?: ScopedThreadRef | undefined;
   onOpen?: (() => Promise<AtomCommandResult<unknown, unknown>>) | undefined;
+  /** Opens the file with the system's default app; a plain click prefers it over the file panel. */
+  onOpenInSystemBrowser?: (() => Promise<AtomCommandResult<unknown, unknown>>) | undefined;
   onOpenInPanel: (panelPath: string, line: number | undefined) => void;
   /** Opens the file in the thread's diff, or null when no turn changed it. */
   resolveOpenInDiff?: (() => (() => void) | null) | undefined;
@@ -82,6 +84,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   theme,
   threadRef,
   onOpen,
+  onOpenInSystemBrowser,
   onOpenInPanel,
   resolveOpenInDiff,
   openInEditorMenuLabel,
@@ -98,13 +101,13 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const gt = useGT();
   const nativeDrag = useNativeFileDrag(environmentId, resolveDragPath);
   const isDirectory = useFileMetadata(environmentId, iconPath)?.kind === "directory";
-  const handleOpenInEditor = () => {
-    if (!onOpen) {
+  const handleOpenInEditor = (open = onOpen) => {
+    if (!open) {
       return;
     }
     void (async () => {
       try {
-        const result = await onOpen();
+        const result = await open();
         if (result._tag === "Success" || isAtomCommandInterrupted(result)) {
           return;
         }
@@ -345,7 +348,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const canOpenInBrowser = onOpenInBrowser !== undefined;
   const canOpenInPanel = threadRef !== undefined && Boolean(panelPath);
   const hasPrimaryAction = hasMarkdownFilePrimaryAction({
-    canOpenInEditor,
+    canOpenInEditor: canOpenInEditor || onOpenInSystemBrowser !== undefined,
     canOpenInBrowser,
     canOpenInPanel,
     canOpenMedia: onOpenMedia !== undefined,
@@ -361,6 +364,10 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     event.stopPropagation();
     if (onOpen && shouldOpenMarkdownFileLinkInEditor(event)) {
       handleOpenInEditor();
+      return;
+    }
+    if (onOpenInSystemBrowser) {
+      handleOpenInEditor(onOpenInSystemBrowser);
       return;
     }
     if (useBrowserPrimaryAction) {
@@ -481,6 +488,7 @@ function areMarkdownFileLinkPropsEqual(
     previous.threadRef === next.threadRef &&
     previous.isAppBundle === next.isAppBundle &&
     previous.onOpen === next.onOpen &&
+    previous.onOpenInSystemBrowser === next.onOpenInSystemBrowser &&
     previous.onOpenInPanel === next.onOpenInPanel &&
     previous.resolveOpenInDiff === next.resolveOpenInDiff &&
     previous.openInEditorMenuLabel === next.openInEditorMenuLabel &&
