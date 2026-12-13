@@ -4,6 +4,8 @@ import * as NodeModule from "node:module";
 import * as NodeSea from "node:sea";
 import * as NodeURL from "node:url";
 
+import { resetInheritedNice } from "./process/resetInheritedNice.ts";
+
 // Loads the CLI outside the launcher's module graph. Packaged builds embed it as a raw asset.
 async function loadCliMain(): Promise<typeof import("./binMain.ts")> {
   if (!NodeSea.isSea()) return import("./binMain.ts");
@@ -53,6 +55,7 @@ if (import.meta.main) {
     } catch {}
   }
 
+  resetInheritedNice();
   // Logs go to stdout and stderr, which may be a closed desktop launcher pipe or a log file on
   // a full disk. Node emits a failed write as an unhandled stream error that crashes the process
   // and skips shutdown, so drop the line instead.
