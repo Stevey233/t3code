@@ -8,6 +8,7 @@ import { assert, describe, expect, it } from "@effect/vitest";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -209,7 +210,7 @@ describe("AgentScope service", () => {
       withFakeSystemd(({ scope, units, calls }) =>
         Effect.gen(function* () {
           const agent = yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
-          expect(agent.args).toContain("--property=OOMPolicy=stop");
+          expect(agent.args).toContain("--property=OOMPolicy=continue");
           units.set(unitOf(agent), { activeState: "failed", result: "oom-kill" });
           expect(yield* scope.oomKilled("a")).toBe(true);
 
@@ -256,6 +257,10 @@ describe("AgentScope service", () => {
             expect(
               NodeFS.readFileSync(NodePath.join(cgroupRoot, unitOf(agent), "cgroup.kill"), "utf8"),
             ).toBe("1");
+            // Force stop's SIGKILL is not an OOM kill, even after a tool's.
+            exitedAgent(units, cgroupRoot, unitOf(agent), { populated: false, oomKills: 1 });
+            yield* scope.stop(unitOf(agent), "SIGKILL");
+            expect(yield* scope.oomKilled("a")).toBe(false);
             expect(yield* scope.kill("b")).toBe(false);
             expect(NodeFS.existsSync(NodePath.join(cgroupRoot, unitOf(codex), "cgroup.kill"))).toBe(
               false,
@@ -354,6 +359,39 @@ describe("AgentScope service", () => {
         yield* scope.stop(unit);
         expect(stopsOf(calls)).toEqual([["--user", "stop", "--no-block", unit]]);
         expect(yield* scope.oomKilled("a")).toBe(false);
+      }),
+    ),
+  );
+
+  // Live clock: `oomKilled` polls while real file reads are pending.
+  it.live.each([
+    { died: "the agent", oomKills: 1, exitSignal: "SIGKILL", oom: true },
+    {
+      died: "the agent, scope already gone",
+      oomKills: undefined,
+      exitSignal: "SIGKILL",
+      oom: true,
+    },
+    { died: "something, no exit signal", oomKills: 1, exitSignal: undefined, oom: true },
+    { died: "a tool, agent exits later", oomKills: 1, exitSignal: null, oom: false },
+    { died: "nothing, agent SIGKILLed", oomKills: 0, exitSignal: "SIGKILL", oom: false },
+  ] as const)("blames an OOM kill only on the agent: $died", ({ oomKills, exitSignal, oom }) =>
+    withFakeSystemd(({ scope, units, calls, cgroupRoot }) =>
+      Effect.gen(function* () {
+        const agent = yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
+        const unit = unitOf(agent);
+        if (oomKills !== undefined) {
+          exitedAgent(units, cgroupRoot, unit, {
+            populated: true,
+            oomKills,
+            oomPolicy: "continue",
+          });
+        }
+        const verdict = yield* scope.oomKilled("a").pipe(Effect.forkChild);
+        yield* scope.stop(unit, exitSignal);
+        expect(yield* Fiber.join(verdict)).toBe(oom);
+        expect(yield* scope.oomKilled("a")).toBe(oom);
+        expect(stopsOf(calls)).toHaveLength(oomKills === undefined ? 0 : 1);
       }),
     ),
   );

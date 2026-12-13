@@ -32,8 +32,9 @@ export interface AgentScopeShape {
   /**
    * Reaps processes left after the owning agent exits, including setsid
    * descendants outside its process group. Preserves systemd OOM diagnosis.
+   * `exitSignal` (null for a normal exit) tells an OOM-killed agent from an earlier tool OOM.
    */
-  readonly stop: (unit: string) => Effect.Effect<void>;
+  readonly stop: (unit: string, exitSignal?: NodeJS.Signals | null) => Effect.Effect<void>;
   /**
    * Windows has no scope to launch into: once the agent is running, this puts it in a job
    * object that `stop` ends, so background work whose shell has exited ends with it.

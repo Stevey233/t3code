@@ -322,7 +322,11 @@ export const make = Effect.gen(function* () {
   yield* systemd;
 
   // `shared` scopes serve other threads too: tracked only for OOM diagnosis on old systemd.
-  const scopeByThread = new Map<string, { unit: string; oomKilled: boolean; shared: boolean }>();
+  // `oomKilled` stays undefined until `stop` sees the agent exit or `kill` ends it.
+  const scopeByThread = new Map<
+    string,
+    { unit: string; oomKilled: boolean | undefined; shared: boolean }
+  >();
 
   const readScope = Effect.fn("agentScope.readScope")(function* (systemctl: string, unit: string) {
     const shown = yield* run(systemctl, [
@@ -389,7 +393,7 @@ export const make = Effect.gen(function* () {
   ) {
     const previous = scopeByThread.get(threadId);
     scopeByThread.delete(threadId);
-    if (unit !== undefined) scopeByThread.set(threadId, { unit, oomKilled: false, shared });
+    if (unit !== undefined) scopeByThread.set(threadId, { unit, oomKilled: undefined, shared });
     if (previous !== undefined) yield* forget(systemctl, previous.unit);
     if (scopeByThread.size > MAX_TRACKED_THREADS) yield* evictOldest(systemctl);
   });
@@ -398,20 +402,20 @@ export const make = Effect.gen(function* () {
     function* (threadId) {
       const tracked = scopeByThread.get(threadId);
       if (tracked === undefined) return false;
-      if (tracked.oomKilled) return true;
       const scope = yield* systemd;
       if (scope === undefined) return false;
       for (let attempt = 0; attempt < STOPPING_POLL_ATTEMPTS; attempt++) {
+        if (tracked.oomKilled !== undefined) return tracked.oomKilled;
         const state = yield* readScope(scope.systemctl, tracked.unit);
         if (state === undefined) return false;
         const status = classifyScope(state);
         if (status === "running") return false;
-        if (status === "stopping") {
+        // A turn can fail on closed pipes before `stop` sees the exit, even after the scope is gone.
+        if (status !== "oom-killed") {
           yield* Effect.sleep(STOPPING_POLL_INTERVAL);
           continue;
         }
         yield* forget(scope.systemctl, tracked.unit);
-        if (status === "gone") return false;
         yield* Effect.logWarning("Agent scope was killed: out of memory", {
           threadId,
           unit: tracked.unit,
@@ -423,11 +427,21 @@ export const make = Effect.gen(function* () {
     },
   );
 
-  const stop = Effect.fn("AgentScope.stop")(function* (unit: string) {
+  const stop: AgentScopeShape["stop"] = Effect.fn("AgentScope.stop")(function* (unit, exitSignal) {
     if (!unit.startsWith("t3code-") || !unit.endsWith(".scope")) return;
     const scope = yield* systemd;
     if (scope === undefined) return;
     const state = yield* readScope(scope.systemctl, unit);
+    // A tool's OOM kill leaves the agent running, so only the agent's own SIGKILL counts. An
+    // emptied scope may be gone with its counter. Without a signal, any OOM kill counts.
+    const oomKills = state?.oomKills;
+    for (const tracked of scopeByThread.values()) {
+      if (tracked.unit !== unit) continue;
+      tracked.oomKilled ??=
+        exitSignal === undefined
+          ? state?.result === "oom-kill" || (oomKills ?? 0) > 0
+          : exitSignal === "SIGKILL" && oomKills !== 0;
+    }
     if (
       state === undefined ||
       state.loadState !== "loaded" ||
@@ -470,6 +484,8 @@ export const make = Effect.gen(function* () {
     const values = parseKeyValues(shown.value.stdout);
     if (values.get("ActiveState") !== "active") return false;
     const controlGroup = values.get("ControlGroup") ?? "";
+    // Force stop's SIGKILL is not an OOM kill.
+    tracked.oomKilled = false;
     // cgroup.kill (Linux 5.14+) kills the whole tree at once; systemd's kill is the fallback.
     const killedByCgroup =
       controlGroup.length > 0 &&
@@ -563,9 +579,8 @@ export const make = Effect.gen(function* () {
         // unload the unit even when it fails.
         options: [
           ...SCOPE_OPTIONS,
-          ...(scope.supportsOomPolicy
-            ? [`--property=OOMPolicy=${continuing ? "continue" : "stop"}`]
-            : []),
+          // The agent shares its scope with its tools: a tool's OOM kill must not stop the agent.
+          ...(scope.supportsOomPolicy ? ["--property=OOMPolicy=continue"] : []),
           ...(owned ? [] : ["--collect"]),
         ],
       };
