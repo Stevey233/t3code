@@ -10,6 +10,12 @@ const handlers = {
       message: "Shown to the user. Don't repeat it.",
     }),
   ),
+  ask_user_async: McpToolAccess.actsAsCaller(() =>
+    Effect.succeed({
+      message:
+        "Posted. Keep working; any reply arrives later as a new user message, and may never come.",
+    }),
+  ),
 } satisfies McpToolAccess.Handlers<typeof MessageToolkit.tools>;
 
 export const layer = McpToolAccess.toLayer(MessageToolkit, handlers);

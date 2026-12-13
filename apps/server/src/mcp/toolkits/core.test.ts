@@ -427,6 +427,36 @@ it.effect("captures send_to_user results for providers that drop MCP outputs", (
   ),
 );
 
+it.effect("offers ask_user_async only to threads whose provider posts async questions", () =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const ask = (capabilities: ReadonlyArray<McpInvocationContext.McpCapability>) =>
+      server
+        .callTool({
+          name: "ask_user_async",
+          arguments: { questions: [{ question: "Keep the alias?" }] },
+        })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, {
+            ...scope,
+            capabilities: new Set(capabilities),
+          }),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+    const posted = yield* ask(["orchestration", "async-questions"]);
+    expect(posted.isError).not.toBe(true);
+    expect(yield* Effect.flip(ask(["orchestration"]))).toMatchObject({ _tag: "InvalidParams" });
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerMessageToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provideMerge(McpProviderSessions.layer),
+        Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
+      ),
+    ),
+  ),
+);
+
 it.effect("rejects an unknown organize target instead of archiving the calling thread", () => {
   const dispatched: Array<unknown> = [];
   return Effect.gen(function* () {

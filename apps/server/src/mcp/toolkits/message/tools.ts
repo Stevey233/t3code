@@ -1,5 +1,9 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
-import { SEND_TO_USER_MAX_LENGTH, SEND_TO_USER_TOOL_NAME } from "@t3tools/shared/toolOutput";
+import { OrchestratorMcpFailure, TrimmedNonEmptyString } from "@t3tools/contracts";
+import {
+  ASK_USER_ASYNC_TOOL_NAME,
+  SEND_TO_USER_MAX_LENGTH,
+  SEND_TO_USER_TOOL_NAME,
+} from "@t3tools/shared/toolOutput";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
@@ -37,4 +41,44 @@ const SendToUserTool = Tool.make(SEND_TO_USER_TOOL_NAME, {
   // Claude Code defers MCP tools behind ToolSearch; Anthropic says to declare this from the first request.
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 
-export const MessageToolkit = Toolkit.make(SendToUserTool);
+// The Claude adapter turns a successful call into a question card answered by a later user message.
+const AskUserAsyncTool = Tool.make(ASK_USER_ASYNC_TOOL_NAME, {
+  description:
+    "Ask the user one to four questions without stopping your work. Returns at once; any reply arrives later as a new user message, during this turn or after it, or never. Use it when you can keep working meanwhile: pick a sensible default, name it in the question, and continue with it. Use AskUserQuestion only when no useful step remains until the user answers.",
+  parameters: Schema.Struct({
+    questions: Schema.Array(
+      Schema.Struct({
+        question: TrimmedNonEmptyString.annotate({
+          description: "The full question, readable on its own.",
+        }),
+        header: Schema.optional(TrimmedNonEmptyString).annotate({
+          description: "A short label, up to 12 characters.",
+        }),
+        options: Schema.optional(
+          Schema.Array(
+            Schema.Struct({
+              label: TrimmedNonEmptyString,
+              description: Schema.optional(TrimmedNonEmptyString),
+            }),
+          ).check(Schema.isMaxLength(4)),
+        ).annotate({ description: "Suggested answers. The user can always write their own." }),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
+  }),
+  success: Schema.Struct({ message: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+  ],
+})
+  .annotate(Tool.Title, "Ask the user without waiting")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutAsyncQuestions)
+  .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
+
+export const MessageToolkit = Toolkit.make(SendToUserTool, AskUserAsyncTool);

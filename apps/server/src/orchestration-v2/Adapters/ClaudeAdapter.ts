@@ -1,6 +1,7 @@
 import * as Layer from "effect/Layer";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import {
+  ASK_USER_ASYNC_TOOL_NAME,
   compactDynamicToolOutput,
   mcpToolResultOutput,
   toolOutputImages,
@@ -3018,11 +3019,46 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__html_preview",
   "mcp__t3-code__html_render",
   "mcp__t3-code__send_to_user",
+  "mcp__t3-code__ask_user_async",
   "mcp__t3-code__t3_submit_output",
 ];
 
 // The name this adapter registers T3's MCP server under, and so the one Claude gives for it.
 const CLAUDE_T3_MCP_SERVER = "t3-code";
+const CLAUDE_ASK_USER_ASYNC_TOOL = `mcp__${CLAUDE_T3_MCP_SERVER}__${ASK_USER_ASYNC_TOOL_NAME}`;
+
+/** `ask_user_async` input, which T3's MCP server validated before the call succeeded. */
+function claudeAsyncQuestions(
+  input: ClaudeNativeToolInput,
+): ReadonlyArray<OrchestrationV2UserInputQuestion> {
+  const questions = input.type === "record" ? input.value.questions : undefined;
+  if (!Array.isArray(questions)) return [];
+  return questions.flatMap((entry: unknown, index) => {
+    const question = field(entry, "question");
+    if (typeof question !== "string" || question.trim() === "") return [];
+    const header = field(entry, "header");
+    const options = field(entry, "options");
+    return [
+      {
+        id: String(index),
+        header: typeof header === "string" && header.trim() !== "" ? header : "Question",
+        question,
+        options: (Array.isArray(options) ? options : []).flatMap((option: unknown) => {
+          const label = field(option, "label");
+          if (typeof label !== "string" || label.trim() === "") return [];
+          const description = field(option, "description");
+          return [
+            {
+              label,
+              description:
+                typeof description === "string" && description.trim() !== "" ? description : label,
+            },
+          ];
+        }),
+      },
+    ];
+  });
+}
 
 // request_secret can wait an hour; exceed Claude's default 60 s timeout.
 export const CLAUDE_T3_MCP_TOOL_TIMEOUT_MS = 65 * 60 * 1_000;
@@ -10584,6 +10620,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           readonly presentation?: ReturnType<typeof claudeApprovalPresentation>;
 
           readonly questions?: ReadonlyArray<OrchestrationV2UserInputQuestion>;
+          /** Answered by a later user message instead of the live SDK callback. */
+          readonly responseMode?: "message";
         }) {
           const createdAt = yield* DateTime.now;
           const requestId = yield* idAllocator.allocate.runtimeRequest({
@@ -10641,13 +10679,16 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             },
             kind: input.requestKind,
             status: "pending",
-            responseCapability: {
-              type: "live",
-              providerSessionId,
-              ...(input.questions === undefined && input.requestKind !== "mcp-elicitation"
-                ? { supportsFeedback: true }
-                : {}),
-            },
+            responseCapability:
+              input.responseMode === "message"
+                ? { type: "message" }
+                : {
+                    type: "live",
+                    providerSessionId,
+                    ...(input.questions === undefined && input.requestKind !== "mcp-elicitation"
+                      ? { supportsFeedback: true }
+                      : {}),
+                  },
             createdAt,
             resolvedAt: null,
           };
@@ -10681,9 +10722,41 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   type: "user_input_request" as const,
                   requestId,
                   questions: [...input.questions],
+                  ...(input.responseMode === undefined ? {} : { responseMode: input.responseMode }),
                 }),
           };
           return { node, request, turnItem };
+        });
+
+        const postAsyncQuestion = Effect.fnUntraced(function* (
+          context: ActiveClaudeTurnContext,
+          toolCall: ActiveClaudeToolCall,
+        ) {
+          const questions = claudeAsyncQuestions(toolCall.input);
+          if (questions.length === 0) return;
+          const artifacts = yield* buildApprovalRequestArtifacts({
+            context,
+            nativeItemId: toolCall.nativeItemId,
+            nativeRequestId: `async:${toolCall.nativeItemId}`,
+            requestKind: "user_input",
+            questions,
+            responseMode: "message",
+          });
+          yield* emitProviderEvent({
+            type: "node.updated",
+            driver: CLAUDE_PROVIDER,
+            node: artifacts.node,
+          });
+          yield* emitProviderEvent({
+            type: "turn_item.updated",
+            driver: CLAUDE_PROVIDER,
+            turnItem: artifacts.turnItem,
+          });
+          yield* emitProviderEvent({
+            type: "runtime_request.updated",
+            driver: CLAUDE_PROVIDER,
+            runtimeRequest: artifacts.request,
+          });
         });
 
         // Claude withdraws a permission request it no longer needs, for example
@@ -13789,6 +13862,16 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 (toolCall.toolName.startsWith("mcp__") ? withoutForgedMcpApp(output) : output),
               completedAt: yield* DateTime.now,
             });
+            // Native subagents have no thread to answer in, so only the root agent's call posts.
+            if (
+              parentToolUseId === null &&
+              toolCall.runId !== null &&
+              toolCall.toolName === CLAUDE_ASK_USER_ASYNC_TOOL &&
+              !isClaudeToolResultError(toolResult) &&
+              claudeToolNonExecutionKind(message, toolResult.tool_use_id) === undefined
+            ) {
+              yield* postAsyncQuestion(context, toolCall).pipe(Effect.orDie);
+            }
             // Subagents write to the session's shared task store, so their
             // task tools update the parent turn's list. Failed or never-run
             // calls changed nothing.

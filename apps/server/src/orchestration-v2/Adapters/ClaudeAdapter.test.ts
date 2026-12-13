@@ -4270,6 +4270,77 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
 });
 
 describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
+  it.effect.each([
+    { isError: false, subagent: false, posts: true },
+    { isError: true, subagent: false, posts: false },
+    { isError: false, subagent: true, posts: false },
+  ])(
+    "posts an ask_user_async question answered by message with %j",
+    ({ isError, subagent, posts }) =>
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness();
+        yield* h.startTurn("Rename the module");
+        const id = "ask-async-call";
+        const parentToolUseId = subagent ? "agent-call" : null;
+        yield* h.claude.emitAndWait(
+          F.assistantToolUse(
+            {
+              id,
+              name: "mcp__t3-code__ask_user_async",
+              input: {
+                questions: [
+                  {
+                    question: "Keep the old name as an alias? I'm keeping it for now.",
+                    options: [{ label: "Keep" }, { label: "Drop", description: "Remove it" }],
+                  },
+                ],
+              },
+            },
+            { parentToolUseId },
+          ),
+        );
+        yield* h.claude.emitAndWait(
+          F.toolResult(
+            { toolUseId: id, content: [{ type: "text", text: "Posted." }], isError },
+            { parentToolUseId },
+          ),
+        );
+        yield* h.finishTurn("Renamed");
+        const requests = h.harness
+          .eventsOf("runtime_request.updated")
+          .map((event) => event.runtimeRequest);
+        const questions = h.harness
+          .eventsOf("turn_item.updated")
+          .flatMap((event) =>
+            event.turnItem.type === "user_input_request" ? [event.turnItem] : [],
+          );
+        if (!posts) {
+          assert.deepEqual(requests, []);
+          assert.deepEqual(questions, []);
+          return;
+        }
+        // The turn ending must leave the question pending for a later answer.
+        assert.deepEqual(
+          requests.map((request) => [request.status, request.responseCapability]),
+          [["pending", { type: "message" }]],
+        );
+        assert.equal(questions.length, 1);
+        assert.equal(questions[0]?.responseMode, "message");
+        assert.equal(questions[0]?.requestId, requests[0]?.id);
+        assert.deepEqual(questions[0]?.questions, [
+          {
+            id: "0",
+            header: "Question",
+            question: "Keep the old name as an alias? I'm keeping it for now.",
+            options: [
+              { label: "Keep", description: "Keep" },
+              { label: "Drop", description: "Remove it" },
+            ],
+          },
+        ]);
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   const MCP_APP_CAPABILITIES = [
     "mcp_tool_ui_meta_v1",
     "mcp_read_resource_v1",
