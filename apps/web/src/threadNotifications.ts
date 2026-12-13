@@ -103,15 +103,38 @@ function loadNotificationBuffer(url: string): Promise<AudioBuffer> {
   return buffer;
 }
 
+// A running AudioContext keeps an OS output stream open, which keeps the audio device busy and
+// reads as "audio playing" to idle and sleep monitors. It is suspended whenever no alert needs it.
+let unlocked = false;
+/** Alerts between their call and the end of their sound; the context is suspended at zero. */
+let holds = 0;
+let suspending: Promise<void> = Promise.resolve();
+
+function suspendIfIdle(context: AudioContext) {
+  if (holds > 0) return;
+  suspending = context.suspend().catch(() => undefined);
+}
+
+function release() {
+  holds -= 1;
+  if (audioContext) suspendIfIdle(audioContext);
+}
+
 /** Called from a gesture so browsers allow later background playback. */
 export function unlockNotificationAudio() {
   // Firefox's dom.webaudio.enabled=false removes AudioContext.
   if (typeof AudioContext === "undefined") return;
   // Chromium's audio process starts with the first AudioContext and stays until the app quits, so
   // desktop, which needs no gesture, waits for the first alert.
-  if (!isElectron) {
-    audioContext ??= new AudioContext();
-    void audioContext.resume().catch(() => undefined);
+  if (!isElectron && !unlocked) {
+    const context = (audioContext ??= new AudioContext());
+    void context.resume().then(
+      () => {
+        unlocked = true;
+        suspendIfIdle(context);
+      },
+      () => undefined,
+    );
   }
   if (preloaded) return;
   preloaded = true;
@@ -126,22 +149,31 @@ export async function playNotificationSound(
   shouldPlay: () => boolean,
 ) {
   if (typeof AudioContext === "undefined") return;
-  if (!isElectron && audioContext?.state !== "running") return;
+  // A resume before the first gesture could play a stale alert much later.
+  if (!isElectron && !unlocked) return;
   const url = kind === "completion" ? completionUrl : inputUrl;
+  // Held from the start so no suspend is issued while this alert is on its way to playing.
+  holds += 1;
+  let playing = false;
   try {
     const decoded = await loadNotificationBuffer(url);
     if (!shouldPlay()) return;
     const context = (audioContext ??= new AudioContext());
-    if (isElectron) await context.resume();
+    await suspending;
+    if (context.state !== "running") await context.resume();
     if (!shouldPlay() || context.state !== "running") return;
     // Coalesce same-sound bursts after decode to avoid clipping; input and completion alerts keep separate slots.
     if (context.currentTime < (playingUntil.get(url) ?? 0)) return;
     const source = context.createBufferSource();
     source.buffer = decoded;
     source.connect(context.destination);
+    source.onended = release;
     source.start();
+    playing = true;
     playingUntil.set(url, context.currentTime + decoded.duration);
   } catch {
     // A failed load is retried on the next alert.
+  } finally {
+    if (!playing) release();
   }
 }
