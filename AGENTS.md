@@ -4,6 +4,19 @@ T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provid
 
 You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
 
+## This checkout is Stevey's fork
+
+This repository is Stevey's public fork of upstream T3 Code, so commit no secrets, addresses or account details. Where this section and the rest of the file differ, this section wins.
+
+- Changes land as commits on `stevey`. `main` mirrors upstream, pushes to `upstream` are disabled, and no pull request goes to upstream.
+- "We" and "maintainers" below mean Stevey.
+- [STEVEY.md](STEVEY.md) lists the fork's commits and the checks to run. Read it before changing fork code, and add a row for each new commit.
+- Every line changed in an upstream file can conflict in the nightly rebase. Before writing or reworking a fork change, follow "Keep patches easy to rebase" in [STEVEY.md](STEVEY.md).
+- Fork features ship on web and desktop. Add mobile only when Stevey asks, and note in [STEVEY.md](STEVEY.md) what mobile lacks. The upstream rules below that require every client, user docs or evals don't apply to fork changes.
+- When a change Stevey asked for is verified, merge it into `stevey` and install it with `~/project/t3/t3-mods/bin/t3-build` without asking (Stevey, 2026-12-20). The build also pushes `stevey` to `origin`. Restart T3 with `~/project/t3/t3-mods/bin/t3-restart`, and only when no other thread is running. The script doesn't check, so list the running threads first.
+- A second checkout goes in `~/.t3/worktrees/t3code/`, not next to this one.
+- `sudo -n` needs no password when an agent CLI or interactive fish runs it, because `/usr/local/lib/sudo-trusted-caller` checks the parent chain. Commands started from `systemctl --user` units or the T3 server outside an agent turn still need a password.
+
 ## What makes T3 Code special?
 
 We have over 500,000 users who love T3 Code. It's important we maintain the things they love as we continue to iterate on the product. Here's a brief list of the things we can never compromise on.

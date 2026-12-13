@@ -5,7 +5,12 @@ import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
 // Both Linux release jobs build on Ubuntu 24.04; this is a build ceiling, not a distro support promise.
-const GLIBC_BUILD_CEILING = "2.39";
+// A local build that only runs on the machine that built it raises it to that machine's glibc.
+const GLIBC_BUILD_CEILING = process.env.T3CODE_GLIBC_BUILD_CEILING || "2.39";
+// A malformed value compares as NaN, which would silently pass every binary.
+if (!/^\d+(?:\.\d+)+$/.test(GLIBC_BUILD_CEILING)) {
+  throw new Error(`T3CODE_GLIBC_BUILD_CEILING must look like 2.39, got ${GLIBC_BUILD_CEILING}`);
+}
 const readelf = NodeUtil.promisify(NodeChildProcess.execFile);
 
 function compareVersions(left: string, right: string): number {
