@@ -27,6 +27,7 @@ const ALL_MCP_CAPABILITIES = [
   "pull-requests",
   "issues",
   "background-wait",
+  "async-questions",
 ] as const;
 export type McpCapability = (typeof ALL_MCP_CAPABILITIES)[number];
 
@@ -246,6 +247,13 @@ export const hiddenWithoutBackgroundWait = (): boolean => {
   return (
     scope === undefined || (scope.thread !== undefined && scope.capabilities.has("background-wait"))
   );
+};
+
+/** `McpSchema.EnabledWhen` for tools only threads whose adapter posts async question cards may see. */
+export const hiddenWithoutAsyncQuestions = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread !== undefined && scope.capabilities.has("async-questions");
 };
 
 /** `McpSchema.EnabledWhen` for tools only a client outside a thread drives, such as the CLI. */
