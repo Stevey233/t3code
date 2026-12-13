@@ -39,3 +39,5 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+# Gradle and CMake caches that scripts/stevey/build-android.sh keeps across prebuild --clean
+/.android-cache
