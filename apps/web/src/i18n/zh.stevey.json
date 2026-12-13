@@ -1,0 +1,8 @@
+{
+  "fe09c50e0d792292": "现在",
+  "c9292cf6349ffc4e": ["照这个速度，", ["when"], " 用完"],
+  "2ba88edf1f378174": ["照这个速度，重置时还剩 ", ["remaining"], "%"],
+  "100d0f23f07dd4bb": [["when"], " 用完"],
+  "02dd95ad9b6d0de3": [["count", "plural", { "other": ["已提出 ", ["count"], " 个问题"] }]],
+  "ee0b7c365ae31ad0": [["count", "plural", { "other": ["尝试提出 ", ["count"], " 个问题"] }]]
+}
