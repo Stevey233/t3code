@@ -10,6 +10,7 @@ import {
   promptLinkRepositoryName,
   type PromptLinkSourceControl,
   sanitizeLinkedPrompt,
+  threadPopoutLinkRef,
   withoutPromptLinkParams,
 } from "./promptLinks.ts";
 import { hostedThreadLink } from "./threadLinks.ts";
@@ -164,6 +165,18 @@ describe("link round trips", () => {
     expect(promptLinkAppPath("https://app.t3.codes/settings/general")).toBeNull();
     expect(promptLinkAppPath("https://evil.test/new?prompt=hi")).toBeNull();
     expect(promptLinkAppPath("t3code://app/index.html")).toBeNull();
+  });
+
+  it("reads the thread a pop-out link names, and leaves every other link to the main window", () => {
+    expect(threadPopoutLinkRef("t3code://threads/env-1/mcp%3A1?popout=1")).toEqual({
+      environmentId: "env-1",
+      threadId: "mcp:1",
+    });
+    expect(threadPopoutLinkRef("t3code://threads/env-1/thread-1")).toBeNull();
+    expect(threadPopoutLinkRef("t3code://threads/env-1/thread-1?popout=0")).toBeNull();
+    expect(threadPopoutLinkRef("t3code://threads/env-1/%E0%A4%A?popout=1")).toBeNull();
+    expect(threadPopoutLinkRef("t3code://new?prompt=hi&popout=1")).toBeNull();
+    expect(threadPopoutLinkRef("https://app.t3.codes/threads/env-1/thread-1?popout=1")).toBeNull();
   });
 
   it("maps links in browsers without URL.canParse, such as Safari before 17", () => {

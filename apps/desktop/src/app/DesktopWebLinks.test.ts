@@ -74,9 +74,14 @@ describe("DesktopWebLinks", () => {
       yield* webLinks.receive("https://example.com/third");
       assert.deepStrictEqual(sent.at(-1), "https://example.com/third");
 
+      // A pop-out link reaches the page without bringing the main window forward.
+      yield* webLinks.receive("t3code://threads/env-1/thread-1?popout=1");
+      assert.strictEqual(sent.length, 4);
+      assert.strictEqual(revealed.length, 2);
+
       yield* webLinks.setRendererReady(false);
       yield* webLinks.receive("https://example.com/fourth");
-      assert.strictEqual(sent.length, 3);
+      assert.strictEqual(sent.length, 4);
       assert.strictEqual(revealed.length, 2);
     }).pipe(Effect.provide(layer));
   });

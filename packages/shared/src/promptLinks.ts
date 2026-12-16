@@ -1,3 +1,5 @@
+import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+
 import { DEFAULT_HOSTED_APP_URL } from "./connectAuth.ts";
 import { trimMessageText } from "./model.ts";
 import { parseUrl } from "./url.ts";
@@ -255,6 +257,26 @@ export function promptLinkAppPath(
       ? THREAD_PATH.exec(url.pathname)
       : null;
   return thread ? `/${thread[1]}/${thread[2]}${url.search}` : null;
+}
+
+/**
+ * The thread an app link asks to show in its own window, which leaves the main window alone:
+ * `t3code://threads/<environment>/<thread>?popout=1`.
+ */
+export function threadPopoutLinkRef(value: string): ScopedThreadRef | null {
+  const url = parseUrl(value);
+  if (!url || !APP_SCHEME.test(url.protocol) || url.host !== "threads") return null;
+  const thread = url.searchParams.get("popout") === "1" ? THREAD_PATH.exec(url.pathname) : null;
+  if (!thread?.[1] || !thread[2]) return null;
+  // A malformed escape or a blank id throws.
+  try {
+    return {
+      environmentId: EnvironmentId.make(decodeURIComponent(thread[1])),
+      threadId: ThreadId.make(decodeURIComponent(thread[2])),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function promptLinkDeepLink(appPath: string, scheme = "t3code"): string {
