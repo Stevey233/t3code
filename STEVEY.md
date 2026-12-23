@@ -25,6 +25,7 @@ This public repository is `pingdotgg/t3code` with Stevey's changes on the `steve
 - Translate the fork's own text into Chinese.
 - Preserve the sender in handoff history.
 - Record the active patches and checks in this file.
+- Switch between favorite models in the web and desktop composer. New chats skip favorites that have reached their quota.
 
 ## Keep patches easy to rebase
 
