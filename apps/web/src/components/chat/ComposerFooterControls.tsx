@@ -12,7 +12,7 @@ import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
 import { ComposerPrimaryActions, type ComposerStopHandle } from "./ComposerPrimaryActions";
 import { resolveModelPickerSelectedModel } from "./ModelPickerContent";
-import { ProviderModelPicker } from "./ProviderModelPicker";
+import { QuickModelPicker } from "./QuickModelPicker";
 import { resolveRuntimeModeOption } from "./runtimeModeConfig";
 import { useComposerMenuState } from "./useComposerMenuState";
 import {
@@ -285,7 +285,7 @@ export function ComposerModelPicker({
   onProviderModelSelect,
   ...pickerProps
 }: Omit<
-  ComponentProps<typeof ProviderModelPicker>,
+  ComponentProps<typeof QuickModelPicker>,
   "selectedModels" | "onToggleModel" | "onInstanceModelChange"
 > & {
   readonly multipleModelsEnabled: boolean;
@@ -328,7 +328,7 @@ export function ComposerModelPicker({
     }
   };
   return (
-    <ProviderModelPicker
+    <QuickModelPicker
       {...pickerProps}
       {...(multipleModelsEnabled
         ? {

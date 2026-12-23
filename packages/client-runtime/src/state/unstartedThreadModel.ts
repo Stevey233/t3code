@@ -25,3 +25,5 @@ export function resolveUnstartedThreadModelSelection(
         (!provider.installed && !isProviderCheckPending(provider));
   return (unusable ? resolveDefault() : null) ?? selection;
 }
+
+export { resolveNewThreadModelSelection } from "../favoriteModels.ts";

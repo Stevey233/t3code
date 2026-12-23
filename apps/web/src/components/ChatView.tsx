@@ -14,7 +14,7 @@ import {
 } from "./chat/runtimeModeConfig";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { resolveNewThreadModelSelection } from "../lib/favoriteModels";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
@@ -1066,13 +1066,14 @@ export default function ChatView(props: ChatViewProps) {
       resolveProjectDefaultProviderModelSelection(draftProviders, settings, draftThread.projectId))
     : null;
   const draftFallbackResetDeadlines = (() => {
-    if (!draftThread || !draftResolvedDefaultSelection || !settings.fallbackModelSelection) {
+    if (!draftThread || !draftResolvedDefaultSelection) {
       return EMPTY_DEADLINES;
     }
     const deadlines: number[] = [];
     for (const instanceId of [
       draftResolvedDefaultSelection.instanceId,
-      settings.fallbackModelSelection.instanceId,
+      settings.fallbackModelSelection?.instanceId,
+      ...(settings.favorites ?? []).map((favorite) => favorite.provider),
     ]) {
       const provider = draftProviders.find((entry) => entry.instanceId === instanceId);
       for (const window of provider?.usageLimits?.windows ?? []) {
