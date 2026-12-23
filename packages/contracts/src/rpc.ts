@@ -450,6 +450,7 @@ import {
 } from "./providerUsageLimits.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
 import { UsageLimitHistory } from "./usageLimitHistory.ts";
+import { ProjectChoiceError, ProjectChoiceInput, ProjectChoiceResult } from "./projectChoice.ts";
 import {
   StorageCleanupReport,
   DatabaseReclaimError,
@@ -552,6 +553,7 @@ export const WS_METHODS = {
   projectsWriteFile: "projects.writeFile",
   projectsMutate: "projects.mutate",
   projectsEnsureScratch: "projects.ensureScratch",
+  projectsChoose: "projects.choose",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
@@ -1888,6 +1890,12 @@ const WsProjectsEnsureScratchRpc = Rpc.make(WS_METHODS.projectsEnsureScratch, {
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectsChooseRpc = Rpc.make(WS_METHODS.projectsChoose, {
+  payload: ProjectChoiceInput,
+  success: ProjectChoiceResult,
+  error: Schema.Union([ProjectChoiceError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsCreateNewRpc = Rpc.make(WS_METHODS.projectsCreateNew, {
   payload: ProjectCreateNewInput,
   success: ProjectCreateNewResult,
@@ -2979,6 +2987,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
   WsProjectsEnsureScratchRpc,
+  WsProjectsChooseRpc,
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,

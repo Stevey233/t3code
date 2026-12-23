@@ -591,6 +591,12 @@ const SETTINGS_SEARCH_ITEMS = [
   },
 
   {
+    id: "auto-project",
+    title: msg("Choose projects automatically"),
+    to: "/settings/chat",
+    searchTerms: [msg("new thread auto project route pick model first message")],
+  },
+  {
     id: "open-threads-at-last-user-message",
     title: msg("Open threads at your last message"),
     to: "/settings/chat",

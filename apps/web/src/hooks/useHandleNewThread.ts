@@ -17,6 +17,7 @@ import {
   type DraftThreadState,
   useComposerDraftStore,
 } from "../composerDraftStore";
+import { setAutoProjectDraft } from "../autoProject";
 import { hasPendingKeys } from "../components/chat/pendingKeys";
 import { newDraftId, newThreadId } from "../lib/utils";
 import { orderItemsByPreferredIds } from "../components/Sidebar.logic";
@@ -113,6 +114,8 @@ export function createNewThreadHandler(router: AnyRouter) {
       replace?: boolean;
       /** Composer text for the draft, set before it shows. A draft with user text keeps it. */
       prompt?: string;
+      /** The first message may choose the project; `projectRef` is where the user was. */
+      autoProject?: boolean;
       /**
        * Opens the project's draft for this thread group, which joins the group when sent. It is
        * never the project's ordinary draft, and an ordinary call never opens or changes it.
@@ -141,6 +144,17 @@ export function createNewThreadHandler(router: AnyRouter) {
       hasPendingKeys(id) || composerDraftHasUserContent(getComposerDraft(id));
     // Never over text the user wrote: a draft can gain some while this awaits.
     const seedPrompt = (draftId: DraftId) => {
+      setAutoProjectDraft(
+        draftId,
+        options?.autoProject === true &&
+          getClientSettings().autoProjectEnabled &&
+          projects.some(
+            (other) =>
+              other.environmentId === projectRef.environmentId &&
+              other.id !== projectRef.projectId &&
+              other.archivedAt == null,
+          ),
+      );
       if (options?.prompt === undefined) return;
       if (hasContent(draftId)) return;
       setPrompt(draftId, options.prompt);

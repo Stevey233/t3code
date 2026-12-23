@@ -616,6 +616,8 @@ export const ClientSettingsSchema = Schema.Struct({
   toolCallVisibility: ToolCallVisibility.pipe(
     Schema.withDecodingDefault(Effect.succeed("showAll" as const)),
   ),
+  /** A new thread opened outside a project gets its project from the first message. */
+  autoProjectEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   openThreadsAtLastUserMessage: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),

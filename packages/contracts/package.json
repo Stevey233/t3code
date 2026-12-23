@@ -55,6 +55,7 @@
     "./previewAutomation": "./src/previewAutomation.ts",
     "./previewCapture": "./src/previewCapture.ts",
     "./project": "./src/project.ts",
+    "./projectChoice": "./src/projectChoice.ts",
     "./projectClone": "./src/projectClone.ts",
     "./provider": "./src/provider.ts",
     "./providerInstance": "./src/providerInstance.ts",

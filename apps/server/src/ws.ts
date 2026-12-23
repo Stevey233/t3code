@@ -334,6 +334,7 @@ import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
 import { commandFeatureUsage, featureUsage } from "./telemetry/FeatureUsage.ts";
 import type { TelemetryOwner } from "./telemetry/Identify.ts";
 import * as UsageLimitHistory from "./usage/UsageLimitHistory.ts";
+import * as ProjectChooser from "./project/ProjectChooser.ts";
 import * as UsageService from "./usage/UsageService.ts";
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
 import * as TriageService from "./triage/TriageService.ts";
@@ -3523,6 +3524,7 @@ const layerWsRpc = (
                 Effect.orElseSucceed(() => null),
               );
         const usageLimitHistory = yield* UsageLimitHistory.UsageLimitHistory;
+        const projectChooser = yield* ProjectChooser.ProjectChooser;
         const usage = yield* UsageService.UsageService;
         const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
         const projectCloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
@@ -4679,6 +4681,7 @@ const layerWsRpc = (
                   Effect.ignoreCause({ log: true }),
                 ),
             }),
+          [WS_METHODS.projectsChoose]: (input) => projectChooser.choose(input),
           [WS_METHODS.projectsEnsureScratch]: () =>
             managedFolders.ensureScratchProject.pipe(
               Effect.mapError(

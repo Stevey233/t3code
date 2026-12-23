@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 
+import { setAutoProjectDraft } from "../autoProject";
 import { hasPendingKeys } from "../components/chat/pendingKeys";
 import { countPreparingComposerImages } from "../components/chat/preparingComposerImages";
 import { carryFanoutSelections } from "../components/chat/useDraftEnvironmentRouting";
@@ -66,5 +67,6 @@ export function moveDraftToProject(draftId: DraftId, project: EnvironmentProject
     );
   }
   seedDraftModelSelection(draftId, projectRef);
+  setAutoProjectDraft(draftId, false);
   return true;
 }

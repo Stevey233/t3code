@@ -41,6 +41,7 @@ describe("new thread commands", () => {
     using _settings = vi.spyOn(settings, "getClientSettings").mockReturnValue({
       ...DEFAULT_CLIENT_SETTINGS,
       boringSidebarEnabled: scenario.mode === "boring",
+      autoProjectEnabled: false,
     });
     using _projects = vi
       .spyOn(entities, "readProjects")

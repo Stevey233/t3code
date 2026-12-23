@@ -9,10 +9,11 @@ import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { T, useGT, Var } from "gt-react";
-import { FolderPlusIcon, ListTreeIcon } from "lucide-react";
+import { FolderPlusIcon, ListTreeIcon, SignpostIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 
+import { setAutoProjectDraft, useAutoProjectStore, useIsAutoProjectDraft } from "~/autoProject";
 import { openCommandPalette } from "~/commandPaletteBus";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { primaryServerKeybindingsAtom } from "~/state/server";
@@ -56,11 +57,13 @@ import {
 import { Tooltip, TooltipPopup, TooltipScrollDismissArea, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { InlineButton } from "../ui/button";
+import { AutoProjectHeadline } from "./AutoProjectHeadline";
 import { DraftProjectName } from "./DraftProjectName";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
 
 const ADD_PROJECT_VALUE = "add-project";
+const AUTO_PROJECT_VALUE = "auto-project";
 
 const EMPTY_STRING_LIST: readonly string[] = [];
 const EMPTY_PICKER_ENTRY_MAP: ReadonlyMap<string, SidebarProjectPickerEntry> = new Map();
@@ -96,6 +99,10 @@ export function DraftHeroHeadline({
   const sendsToGroup =
     environments.find((entry) => entry.environmentId === activeProjectRef?.environmentId)
       ?.serverConfig?.settings.threadGroupsEnabled === true;
+  const isAutoProject = useIsAutoProjectDraft(draftId);
+  const choosingProject = useAutoProjectStore(
+    (state) => draftId !== null && state.phases[draftId]?.kind === "choosing",
+  );
   const openAddProject = () => openCommandPalette({ open: "add-project", draftId });
   const { scratchEnvironmentId, scratchWorkspaceRootFor, openScratchProject } = useScratchProject();
   const openProjectDraft = useNewThreadHandler();
@@ -189,7 +196,13 @@ export function DraftHeroHeadline({
     <DraftHeroProjectPicker
       pickableGroups={pickableGroups}
       activeProjectRef={activeProjectRef}
-      activeProjectKey={activeProjectKey}
+      activeProjectKey={isAutoProject ? AUTO_PROJECT_VALUE : activeProjectKey}
+      autoLabel={
+        choosingProject ? gt`Choosing a project…` : isAutoProject ? gt`Automatic project` : null
+      }
+      onSelectAuto={() => {
+        if (draftId) setAutoProjectDraft(draftId, true);
+      }}
       resolvedProjectTitle={resolvedProjectTitle}
       isScratchDraft={isScratchDraft}
       showProjectEnvironments={showProjectEnvironments}
@@ -247,6 +260,10 @@ export function DraftHeroHeadline({
     );
   }
 
+  if (isAutoProject && shouldShowProjectMenu) {
+    return <AutoProjectHeadline>{projectSelector}</AutoProjectHeadline>;
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
       {hasResolvedProject && !isScratchDraft ? (
@@ -285,6 +302,8 @@ function DraftHeroProjectPicker({
   pickableGroups,
   activeProjectRef,
   activeProjectKey,
+  autoLabel,
+  onSelectAuto,
   resolvedProjectTitle,
   isScratchDraft,
   showProjectEnvironments,
@@ -298,6 +317,9 @@ function DraftHeroProjectPicker({
   readonly pickableGroups: readonly SidebarProjectSnapshot[];
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectKey: string;
+  /** Names the trigger while the first message decides the project. */
+  readonly autoLabel: string | null;
+  readonly onSelectAuto: () => void;
   readonly resolvedProjectTitle: string | null;
   readonly isScratchDraft: boolean;
   readonly showProjectEnvironments: boolean;
@@ -309,9 +331,10 @@ function DraftHeroProjectPicker({
   readonly onOpenAddProject: () => void;
 }) {
   const gt = useGT();
-  const triggerLabel = isScratchDraft
+  const projectLabel = isScratchDraft
     ? gt`No project`
     : (resolvedProjectTitle ?? gt`Choose a project`);
+  const triggerLabel = autoLabel ?? projectLabel;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [popupMounted, setPopupMounted] = useState(false);
   const hasPopupContent = pickerOpen || popupMounted;
@@ -335,10 +358,13 @@ function DraftHeroProjectPicker({
           !isScratchProject(targetProject, scratchWorkspaceRootFor(targetProject.environmentId)),
       )
     : [];
+  const menuKeys = menuEntries.map(({ group }) => group.projectKey);
   // The active project always leads buildSidebarProjectPickerEntries, so seeding it while closed
   // lets Base UI resolve selectedIndex = 0 before open without building every picker entry.
   const baseKeys: readonly string[] = hasPopupContent
-    ? [...menuEntries.map(({ group }) => group.projectKey), ADD_PROJECT_VALUE]
+    ? autoLabel === null
+      ? [...menuKeys, AUTO_PROJECT_VALUE, ADD_PROJECT_VALUE]
+      : [AUTO_PROJECT_VALUE, ...menuKeys, ADD_PROJECT_VALUE]
     : activeProjectKey.length > 0
       ? [activeProjectKey]
       : EMPTY_STRING_LIST;
@@ -361,7 +387,9 @@ function DraftHeroProjectPicker({
   const labelForKey = (key: string) =>
     key === ADD_PROJECT_VALUE
       ? gt`Add project`
-      : (projectEntryByKey.get(key)?.group.displayName ?? key);
+      : key === AUTO_PROJECT_VALUE
+        ? gt`Automatic project`
+        : (projectEntryByKey.get(key)?.group.displayName ?? key);
   const selectedKey =
     activeProjectKey.length > 0 && orderedKeys.includes(activeProjectKey) ? activeProjectKey : null;
   const initialSelectedIndex =
@@ -376,6 +404,10 @@ function DraftHeroProjectPicker({
     combobox.clearHighlight();
     if (key === ADD_PROJECT_VALUE) {
       onOpenAddProject();
+      return;
+    }
+    if (key === AUTO_PROJECT_VALUE) {
+      onSelectAuto();
       return;
     }
     const entry = projectEntryByKey.get(key);
@@ -433,7 +465,7 @@ function DraftHeroProjectPicker({
         >
           <DraftProjectName value={triggerLabel} singleLine />
         </TooltipTrigger>
-        {resolvedProjectTitle && !isScratchDraft ? (
+        {resolvedProjectTitle && !isScratchDraft && autoLabel === null ? (
           <TooltipPopup side="top" dir={textDirection(resolvedProjectTitle)}>
             {resolvedProjectTitle}
           </TooltipPopup>
@@ -483,6 +515,8 @@ function DraftHeroProjectPicker({
               >
                 {key === ADD_PROJECT_VALUE ? (
                   <FolderPlusIcon className="size-4 shrink-0" />
+                ) : key === AUTO_PROJECT_VALUE ? (
+                  <SignpostIcon className="size-4 shrink-0" />
                 ) : entry ? (
                   <ProjectFavicon
                     project={entry.group}

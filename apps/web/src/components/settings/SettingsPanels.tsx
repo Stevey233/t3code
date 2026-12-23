@@ -611,6 +611,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.toolCallVisibility !== DEFAULT_UNIFIED_SETTINGS.toolCallVisibility
       ? [gt`Tool calls in chat`]
       : []),
+    ...(settings.autoProjectEnabled !== DEFAULT_UNIFIED_SETTINGS.autoProjectEnabled
+      ? [gt`Choose projects automatically`]
+      : []),
     ...(settings.openThreadsAtLastUserMessage !==
     DEFAULT_UNIFIED_SETTINGS.openThreadsAtLastUserMessage
       ? [gt`Open threads at your last message`]
@@ -751,6 +754,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
       fileLinkOpenTarget: DEFAULT_UNIFIED_SETTINGS.fileLinkOpenTarget,
       toolCallVisibility: DEFAULT_UNIFIED_SETTINGS.toolCallVisibility,
+      autoProjectEnabled: DEFAULT_UNIFIED_SETTINGS.autoProjectEnabled,
       openThreadsAtLastUserMessage: DEFAULT_UNIFIED_SETTINGS.openThreadsAtLastUserMessage,
       screenReaderAnnouncements: DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements,
       screenReaderWindowTitle: DEFAULT_UNIFIED_SETTINGS.screenReaderWindowTitle,
@@ -1622,6 +1626,31 @@ export function ChatSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="opening-threads" title={gt`Opening threads`}>
+        <SettingsRow
+          {...setting("auto-project")}
+          description={gt`Your first message decides which project a new thread starts in. The text generation model picks it, and you can still choose one yourself.`}
+          resetAction={
+            settings.autoProjectEnabled !== DEFAULT_UNIFIED_SETTINGS.autoProjectEnabled ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset choose projects automatically to default`}
+                onClick={() =>
+                  updateSettings({
+                    autoProjectEnabled: DEFAULT_UNIFIED_SETTINGS.autoProjectEnabled,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.autoProjectEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ autoProjectEnabled: Boolean(checked) })
+              }
+              aria-label={gt`Choose projects automatically`}
+            />
+          }
+        />
         <SettingsRow
           {...setting("open-threads-at-last-user-message")}
           description={gt`Show your last message at the top with the reply below it, instead of jumping to the end.`}

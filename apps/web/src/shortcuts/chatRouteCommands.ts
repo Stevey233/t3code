@@ -24,6 +24,7 @@ import { createScratchProjectActions } from "../hooks/useScratchProject";
 import { getClientSettings } from "../hooks/useSettings";
 import { startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
+import { startAutoProjectThread } from "../lib/startAutoProjectThread";
 import {
   pickableProjectGroups,
   selectProjectGroupingSettings,
@@ -104,7 +105,8 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         appAtomRegistry.get(defaultProjectFallbackReadyAtom(lastUsedProjectKey)),
         selectProjectGroupingSettings(getClientSettings()),
       ),
-      handleNewThread: (ref: ScopedProjectRef) => handleNewThread(readNewThreadProjectRef(ref)),
+      handleNewThread: (ref: ScopedProjectRef, options?: Parameters<typeof handleNewThread>[1]) =>
+        handleNewThread(readNewThreadProjectRef(ref), options),
     };
   };
   // Grouped like the sidebar, so the shortcut and the New thread button agree.
@@ -194,7 +196,9 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
           )
         ) {
           claim(event);
-          openCommandPalette({ open: "new-thread-in" });
+          void startAutoProjectThread(readThreadContext(), () =>
+            openCommandPalette({ open: "new-thread-in" }),
+          );
           return;
         }
         startNewLocal(event);
