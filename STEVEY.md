@@ -10,20 +10,12 @@ This public repository is `pingdotgg/t3code` with Stevey's changes on the `steve
 - Keep sudo working after a Linux self-restart. #35441
 - Start with a locked Linux keyring. #35065
 - Handle SIGTERM during Linux shutdown. #38620
-- Respect disabled Hyprland animations during capture. #35978
-- Find the Linux keyring key when importing Microsoft Edge cookies. #50094
-- Release device sessions and pending opens on settlement. #32524
-- Finish a Claude turn when the last unread steer fails or Claude drops it. #39444
-- Mark typed Claude prompts as human input. #40107
-- Keep an agent running when one of its tools is OOM-killed.
 - Run the device hub, its emulators and the agent daemon in their own scopes.
-- Remind agents to release devices when they finish.
 - Let Claude ask questions without stopping its turn.
 - Chart usage limits across the current cycle.
 - Suspend the notification audio context while no alert plays.
 - Open chat links to local HTML files in the default browser.
 - Translate the fork's own text into Chinese.
-- Preserve the sender in handoff history.
 - Record the active patches and checks in this file.
 - Switch between favorite models in the web and desktop composer. New chats skip favorites that have reached their quota.
 - Let the text generation model choose a new chat's project from its first message on web and desktop. It asks when unsure. The mobile apps don't have this yet.
@@ -57,6 +49,20 @@ Dropped 2026-12-22, all without an upstream replacement. The stack before that d
 - `?popout=1` thread links. qq-inbox, the only program that used them, stopped on 2026-12-20.
 
 Home routing, watches, held delivery and the composer statistics chip are gone. Existing Home threads and messages stay in the database. The fork no longer hides their internal reports.
+
+Dropped 2026-12-24 for upstream replacements:
+
+- Keeping an agent running when a tool is OOM-killed. Nightly 6683 includes #62698, which runs agent scopes with `OOMPolicy=continue` and tells an agent's own OOM kill from a tool's.
+- Releasing devices on settlement (#32524). Upstream closed it because #46221 already releases a finished thread's device when another thread opens it. A settled thread now keeps its device session until then.
+
+Dropped 2026-12-24 to cut maintenance, without a full upstream replacement. The stack before that is on the local branch `stevey-backup-20261224-pre-drop`:
+
+- Finishing a Claude turn whose last unread steer fails (#39444). Upstream closed it as rare and fixed neighboring cases in #55130 and #63850.
+- Marking typed Claude prompts as human input (#40107). It only enables `ultracode` and artifact auto-replies, and the threads checked (all but WTRTI) had not used either since 2026-11-22.
+- Skipping the SnapShot animation when Hyprland animations are off (#35978). They are on here, and T3's SnapShot settings can turn it off.
+- Finding the keyring key for Microsoft Edge cookies (#50094). Edge's cookies are already imported. Importing them again may fail.
+- The prompt text that reminds agents to release devices. Upstream releases a finished thread's device when another thread opens it.
+- Keeping the sender in handoff history. After a provider switch, a message from an agent can read as the user's.
 
 ## Build, check and install
 
