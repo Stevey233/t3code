@@ -26,6 +26,7 @@ This public repository is `pingdotgg/t3code` with Stevey's changes on the `steve
 - Preserve the sender in handoff history.
 - Record the active patches and checks in this file.
 - Switch between favorite models in the web and desktop composer. New chats skip favorites that have reached their quota.
+- Let the text generation model choose a new chat's project from its first message on web and desktop. It asks when unsure. The mobile apps don't have this yet.
 
 ## Keep patches easy to rebase
 
@@ -70,6 +71,7 @@ effect-tsgo vp check $(git ls-files | cut -d/ -f1 | sort -u)
 (cd packages/provider-core && vp test run src/server/orchestrationInstructions.test.ts)
 (cd packages/shared && vp test run src/toolOutput.test.ts src/usageLimits.test.ts)
 (cd apps/server && vp test run src/mcp src/usage src/device src/process/agentScope.test.ts \
+  src/project/projectChoicePrompt.test.ts \
   src/provider/AgentContextBudget.test.ts \
   src/orchestration-v2/Adapters/ClaudeAdapter.test.ts \
   stories/SteeringAndStop.story.ts \

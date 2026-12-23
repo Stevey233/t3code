@@ -622,6 +622,8 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed("showAll" as const)),
   ),
   foldBackgroundUpdates: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** A new thread opened outside a project gets its project from the first message. */
+  autoProjectEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   openThreadsAtLastUserMessage: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),

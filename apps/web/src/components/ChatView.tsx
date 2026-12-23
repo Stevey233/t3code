@@ -45,6 +45,12 @@ import { useThreadLifecycle } from "./chat/useThreadLifecycle";
 import { useRightPanelActions } from "./chat/useRightPanelActions";
 import { type TerminalLaunchContext, useChatTerminalActions } from "./chat/useChatTerminalActions";
 import { useComposerSend } from "./chat/useComposerSend";
+import { useAutoProjectBannerItem, useAutoProjectSend } from "./chat/useAutoProjectSend";
+import {
+  UNCHOSEN_PROJECT_DETAILS,
+  useAutoProjectStore,
+  useIsAutoProjectDraft,
+} from "../autoProject";
 import { useComposerResume } from "./chat/useComposerResume";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFindIn, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
@@ -3356,8 +3362,14 @@ export default function ChatView(props: ChatViewProps) {
     onOpenProviderSetup: (instanceId) =>
       void navigate({ to: "/settings/providers", search: { environmentId, instanceId } }),
   });
+  const autoProjectBannerItem = useAutoProjectBannerItem(draftId, environmentId);
+  const isAutoProject = useIsAutoProjectDraft(draftId);
+  const choosingAutoProject = useAutoProjectStore(
+    (state) => draftId !== null && ["choosing", "send"].includes(state.phases[draftId]?.kind ?? ""),
+  );
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
+    if (autoProjectBannerItem !== null) handoffItems.push(autoProjectBannerItem);
     const fallbackSelection = draftFallback?.selection;
     const defaultSelection =
       draftDefaultModelSelection ??
@@ -3911,7 +3923,16 @@ export default function ChatView(props: ChatViewProps) {
     });
   };
   const onWorktreeSetupWorkLocallyStable = useStableCallback(onWorktreeSetupWorkLocally);
-  const onComposerSendStable = useStableCallback(onSend);
+  const onAutoProjectSend = useAutoProjectSend({
+    draftId,
+    environmentId,
+    environmentUnavailable: activeEnvironmentUnavailable,
+    activeProjectId: activeProject?.id ?? null,
+    routeThreadKey,
+    currentRouteThreadKeyRef,
+    onSend,
+  });
+  const onComposerSendStable = useStableCallback(onAutoProjectSend);
   const sendPreviewAnnotation = (
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
@@ -4437,6 +4458,7 @@ export default function ChatView(props: ChatViewProps) {
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
+              {...(isAutoProject ? { activeProject: null } : {})}
             />
           </header>
         )}
@@ -4792,6 +4814,7 @@ export default function ChatView(props: ChatViewProps) {
                                   (setupQueueSendThreadKey !== null &&
                                     setupQueueSendThreadKey === activeThreadKey) ||
                                   queuedRunEdit.isSaving ||
+                                  choosingAutoProject ||
                                   isResuming
                                 }
                                 canResume={canResume && missingWorkspace === null}
@@ -4952,6 +4975,9 @@ export default function ChatView(props: ChatViewProps) {
                                   isServerThread={isServerThread}
                                   showGitControls={workspaceModesOffered}
                                   showBranchControls={isGitRepo}
+                                  {...(isAutoProject
+                                    ? { showGitControls: false, showBranchControls: false }
+                                    : {})}
                                   {...(routeKind === "draft" && draftId ? { draftId } : {})}
                                   onEnvModeChange={onEnvModeChangeStable}
                                   startFromOrigin={startFromOrigin}
@@ -5131,6 +5157,7 @@ export default function ChatView(props: ChatViewProps) {
                       contextWindow: contextWindowIsSelectedProviders ? activeContextWindow : null,
                     }}
                     taskList={detailsTaskList}
+                    {...(isAutoProject ? UNCHOSEN_PROJECT_DETAILS : {})}
                   />
                 )}
 

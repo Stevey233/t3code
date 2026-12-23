@@ -236,6 +236,11 @@ export function createProjectEnvironmentAtoms<R, E>(
       scheduler: projectScheduler,
       concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
     }),
+    // Has its own scheduler: a model answers this, and project edits must not wait for it.
+    choose: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:choose",
+      tag: WS_METHODS.projectsChoose,
+    }),
     createNew: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:create-new",
       tag: WS_METHODS.projectsCreateNew,
