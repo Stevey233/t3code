@@ -43,7 +43,7 @@ function sendInProject(
   project: EnvironmentProject,
   send: Parameters<OnSend>,
 ): void {
-  moveDraftToProject(draftId, project);
+  if (!moveDraftToProject(draftId, project)) return setAutoProjectPhase(draftId, null);
   setAutoProjectDraft(draftId, false);
   setAutoProjectPhase(draftId, { kind: "send", projectId: project.id, send } satisfies SendPhase);
 }
