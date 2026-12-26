@@ -9,6 +9,11 @@ import type { BrowserWindow } from "electron";
 // Set by install(), which main.ts calls only on Linux.
 let startHidden = false;
 let hiddenStartConsumed = false;
+let maximizeOnShow: BrowserWindow | null = null;
+
+/** A hidden window reports normal bounds until its first show restores maximization. */
+export const awaitingMaximize = (window: BrowserWindow) =>
+  (startHidden && !hiddenStartConsumed) || window === maximizeOnShow;
 
 export const install = () => {
   startHidden = process.argv.includes("--hidden");
@@ -30,7 +35,9 @@ export const consumeHiddenStart = (
     return false;
   }
   if (maximize) {
+    maximizeOnShow = window;
     window.once("show", () => {
+      maximizeOnShow = null;
       if (!window.isDestroyed()) window.maximize();
     });
   }
