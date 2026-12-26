@@ -24,6 +24,7 @@ This public repository is `pingdotgg/t3code` with Stevey's changes on the `steve
 - Keep Automatic on when a draft becomes empty before project confirmation.
 - Use the configured fallback when no favorite has quota left.
 - Keep the environment and instance together when charting a shared account.
+- Keep the percentage bar when an older host has no history endpoint.
 
 ## Keep patches easy to rebase
 

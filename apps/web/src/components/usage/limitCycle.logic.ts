@@ -39,12 +39,12 @@ export function limitCycle(
   history: UsageLimitHistoryWindow | undefined,
   now: number,
 ): LimitCycle | null {
-  if (window.resetsAt === undefined || !window.windowDurationMins) return null;
+  if (!history || window.resetsAt === undefined || !window.windowDurationMins) return null;
   const end = Date.parse(window.resetsAt);
   const start = end - window.windowDurationMins * 60_000;
   if (!Number.isFinite(end) || now < start || now >= end) return null;
   const samples =
-    history && Math.abs(Date.parse(history.resetsAt) - end) <= SAME_RESET_MS
+    Math.abs(Date.parse(history.resetsAt) - end) <= SAME_RESET_MS
       ? history.samples.filter((sample) => sample.at >= start && sample.at <= now)
       : [];
   const current = remainingOf(window.usedPercent);
