@@ -317,7 +317,7 @@ function makeWindowStateReader(
     }
     // Minimized windows report stale state on some platforms (macOS: not maximized, the
     // pre-move normal frame; Windows: -32000), so they keep the state seen before minimizing.
-    if (window.isMinimized()) {
+    if (window.isMinimized() || LinuxTray.awaitingMaximize(window)) {
       return lastState;
     }
     const isMaximized = window.isMaximized();
@@ -651,7 +651,7 @@ export const make = Effect.gen(function* () {
     );
     const fallbackWindowBounds = boundsPersistenceEnabled
       ? null
-      : (readPersistableState()?.bounds ?? null);
+      : (readPersistableState()?.bounds ?? window.getBounds());
     const fallbackWindowMaximized = persistedSettings.mainWindowMaximized;
     const persistCurrentBounds = (): Fiber.Fiber<void, never> | undefined => {
       if (!boundsPersistenceEnabled) {
