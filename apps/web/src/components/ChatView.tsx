@@ -3758,6 +3758,9 @@ export default function ChatView(props: ChatViewProps) {
     onSend,
   });
   const onComposerSendStable = useStableCallback(onAutoProjectSend);
+  const captureComposerSend = useStableCallback(() =>
+    isAutoProject ? onAutoProjectSend : captureDetachedSend(),
+  );
   const sendPreviewAnnotation = (
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
@@ -4670,7 +4673,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onSend={onComposerSendStable}
                                 onSteerNextQueuedMessage={steerNextQueuedMessageStable}
                                 threadOwesWork={threadOwesWorkStable}
-                                captureDetachedSend={captureDetachedSend}
+                                captureDetachedSend={captureComposerSend}
                                 onResume={onComposerResumeStable}
                                 onInterrupt={onInterruptStable}
                                 onSelectActivePendingUserInputOption={

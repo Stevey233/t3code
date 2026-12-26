@@ -32,7 +32,7 @@ import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
-import { watchComposerSendEdits } from "./preparingComposerImages";
+import { holdComposerSend, watchComposerSendEdits } from "./preparingComposerImages";
 import type { useComposerSend } from "./useComposerSend";
 
 type OnSend = ReturnType<typeof useComposerSend>["onSend"];
@@ -82,8 +82,32 @@ export function useAutoProjectSend(input: {
     queueMicrotask(() => void sendLatest(...phase.send));
   }, [activeProjectId, draftId, phase, sendLatest]);
 
+  const notifyUnsent = (draftId: DraftId) => {
+    toastManager.add(
+      stackedThreadToast({
+        type: "warning",
+        title: gt`Message not sent yet`,
+        description: gt`You left while its project was being chosen. Open the draft to send it.`,
+        actionProps: {
+          children: gt`Open draft`,
+          onClick: () => void navigate({ to: "/draft/$draftId", params: { draftId } }),
+        },
+      }),
+    );
+  };
+
   return async (...args) => {
     args[0]?.preventDefault();
+    // Dictation has already saved the transcript, but the composer that queued it is gone.
+    if (draftId && args[4]) return notifyUnsent(draftId);
+    if (draftId && isAutoProjectDraft(draftId) && !args[3]) {
+      const held = holdComposerSend(draftId);
+      if (held) {
+        if ((await held).status === "cancelled" || !isAutoProjectDraft(draftId)) return;
+        // The shared composer may now hold another thread's attachments.
+        if (input.currentRouteThreadKeyRef.current !== routeThreadKey) return notifyUnsent(draftId);
+      }
+    }
     const draft = draftId ? useComposerDraftStore.getState().getComposerDraft(draftId) : null;
     if (
       !draftId ||
@@ -133,18 +157,7 @@ export function useAutoProjectSend(input: {
       failed: project === undefined,
       send,
     } satisfies SendPhase);
-    if (!leftDraft) return;
-    toastManager.add(
-      stackedThreadToast({
-        type: "warning",
-        title: gt`Message not sent yet`,
-        description: gt`You left while its project was being chosen. Open the draft to send it.`,
-        actionProps: {
-          children: gt`Open draft`,
-          onClick: () => void navigate({ to: "/draft/$draftId", params: { draftId } }),
-        },
-      }),
-    );
+    if (leftDraft) notifyUnsent(draftId);
   };
 }
 
