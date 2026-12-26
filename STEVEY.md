@@ -27,6 +27,7 @@ This public repository is `pingdotgg/t3code` with Stevey's changes on the `steve
 - Keep the percentage bar when an older host has no history endpoint.
 - Preserve saved maximization when quitting Linux before the first show.
 - Honor an explicit launch or tray click before the hidden window is ready.
+- Speed up Chinese message searches by skipping character folding for unchanged CJK ideographs.
 
 ## Keep patches easy to rebase
 

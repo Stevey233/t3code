@@ -140,7 +140,8 @@ function foldUnit(character: string): string {
  * letter that folds to more or less than one unit ("ß", "ﬁ") stays as it is.
  */
 function foldInPlace(text: string): string {
-  return text.replace(/[\u0080-\uffff]/g, foldUnit).toLowerCase();
+  // Unified ideographs and Extension A fold to themselves. Keep compatibility ideographs in foldUnit.
+  return text.replace(/[\u0080-\u33ff\u4dc0-\u4dff\ua000-\uffff]/g, foldUnit).toLowerCase();
 }
 
 function stripCombiningAccents(word: string): string {
