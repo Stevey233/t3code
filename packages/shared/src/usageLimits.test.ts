@@ -302,6 +302,7 @@ describe("pools", () => {
       key: "env-a:claude",
       displayName: "Work",
       namedBy: { environmentId: "env-b", instanceId: "claude" },
+      reportedBy: { environmentId: "env-b", instanceId: "claude" },
       sourceLabel: null,
       redeem: { environmentId: "env-b", input: { instanceId: "claude" } },
       environments: [
@@ -421,6 +422,7 @@ describe("pools", () => {
     const [account] = collectLimitAccounts(input);
     expect(account?.limits.windows[0]?.usedPercent).toBe(55);
     expect(account?.limits.resetCredits?.availableCount).toBe(2);
+    expect(account?.reportedBy).toBeUndefined();
     expect(account?.redeem).toEqual({ environmentId: "env-a", input: { instanceId: "claude" } });
     expect(account?.environments).toEqual([{ environmentId: "env-a", label: "Laptop" }]);
   });

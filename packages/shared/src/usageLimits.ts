@@ -383,6 +383,8 @@ export interface LimitAccount {
   readonly key: string;
   readonly driver: ServerProvider["driver"];
   readonly displayName: string | null;
+  /** Native source of the current windows, independent of the name and reset credits. */
+  readonly reportedBy?: LimitAccount["namedBy"];
   /** The instance `displayName` came from; merged reports can span several. Absent for hub names. */
   readonly namedBy?:
     | { readonly environmentId: EnvironmentId; readonly instanceId: ProviderInstanceId }
@@ -491,6 +493,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       ...previous,
       displayName: hubEmail && isDriverName(displayName) ? null : displayName,
       namedBy,
+      reportedBy: winner.reportedBy,
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
       accentColor: previous.accentColor ?? next.accentColor,
       environments,
@@ -516,6 +519,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         driver: provider.driver,
         displayName: provider.displayName?.trim() || null,
         namedBy: { environmentId, instanceId: provider.instanceId },
+        reportedBy: { environmentId, instanceId: provider.instanceId },
         email: provider.auth.email,
         plan: provider.auth.label,
         accentColor: provider.accentColor,
