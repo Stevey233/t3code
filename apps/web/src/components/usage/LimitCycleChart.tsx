@@ -18,9 +18,8 @@ export const LimitCycleContext = createContext<LimitCycle | null>(null);
 /** A single native account's window is charted from the history its server records. */
 export function usePoolLimitCycle(pool: LimitPoolWindow, now: number): LimitCycle | null {
   const member = pool.columns.length === 1 ? pool.members[0] : undefined;
-  const environmentId = member?.account.environments[0]?.environmentId ?? null;
-  const input = member?.account.redeem?.input;
-  const instanceId = input && "instanceId" in input ? input.instanceId : null;
+  const environmentId = member?.account.reportedBy?.environmentId ?? null;
+  const instanceId = member?.account.reportedBy?.instanceId ?? null;
   // Older servers and sessions without diagnostics access have no history to read.
   const canRead = useEnvironmentScope(environmentId, AuthDiagnosticsReadScope);
   const charted = member && environmentId !== null && instanceId !== null && canRead;
