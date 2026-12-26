@@ -30,11 +30,9 @@ export function resolveNewThreadModelSelection(
     model: resolveModelFavoriteSlug(providers, favorite),
     provider: providers.find((entry) => entry.instanceId === favorite.provider),
   }));
-  let matched = false;
   for (const [driver, pattern] of priority) {
     for (const { instanceId, model, provider } of favorites) {
       if (provider?.driver !== driver || !pattern.test(model)) continue;
-      matched = true;
       if (
         provider.status === "error" ||
         provider.status === "disabled" ||
@@ -51,5 +49,5 @@ export function resolveNewThreadModelSelection(
       if (result.fallback) return result;
     }
   }
-  return resolveDefault(matched ? { ...input, fallbackSelection: null } : input);
+  return resolveDefault(input);
 }
