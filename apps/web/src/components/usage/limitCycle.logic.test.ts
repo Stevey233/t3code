@@ -44,6 +44,10 @@ describe("limitCycle", () => {
     expect(refilled?.projection).toEqual({ at: RESET, remaining: 90, exhausts: false });
   });
 
+  it("keeps the percentage bar when the server has no history", () => {
+    expect(limitCycle(window(3), undefined, START + HOUR)).toBeNull();
+  });
+
   it("ignores another cycle's samples and does not project from under an hour", () => {
     const now = START + 2 * HOUR;
     const cycle = limitCycle(window(3), history(RESET - 168 * HOUR, [[START - HOUR, 90]]), now);
