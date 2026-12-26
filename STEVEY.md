@@ -19,6 +19,7 @@ This public repository is `pingdotgg/t3code` with Stevey's changes on the `steve
 - Record the active patches and checks in this file.
 - Switch between favorite models in the web and desktop composer. New chats skip favorites that have reached their quota.
 - Let the text generation model choose a new chat's project from its first message on web and desktop. It asks when unsure. The mobile apps don't have this yet.
+- Keep automatic drafts out of the placeholder project during dictation and image preparation.
 
 ## Keep patches easy to rebase
 
