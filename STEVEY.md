@@ -22,6 +22,7 @@ This public repository is `pingdotgg/t3code` with Stevey's changes on the `steve
 - Keep automatic drafts out of the placeholder project during dictation and image preparation.
 - Ask before using a project number embedded in text or marked with a full-width question mark.
 - Keep Automatic on when a draft becomes empty before project confirmation.
+- Use the configured fallback when no favorite has quota left.
 
 ## Keep patches easy to rebase
 

@@ -64,6 +64,16 @@ it("seeds a limited draft with the next eligible favorite, respecting project ba
   expect(resolveNewThreadModelSelection({ ...input, fallbackSelection: saved }).selection).toBe(
     saved,
   );
+  expect(
+    resolveNewThreadModelSelection({
+      ...input,
+      settings: {
+        ...settings,
+        favorites: [{ provider: opus.instanceId, model: opus.models[0]!.slug }],
+      },
+      fallbackSelection: saved,
+    }).selection,
+  ).toBe(saved);
   const limitedGPT = provider("codex", "gpt-6.3-astra", 100);
   const limited = {
     ...input,
