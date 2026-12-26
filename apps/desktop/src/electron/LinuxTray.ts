@@ -15,6 +15,11 @@ let maximizeOnShow: BrowserWindow | null = null;
 export const awaitingMaximize = (window: BrowserWindow) =>
   (startHidden && !hiddenStartConsumed) || window === maximizeOnShow;
 
+/** An explicit activation before the first paint overrides --hidden. */
+export const requestShow = () => {
+  startHidden = false;
+};
+
 export const install = () => {
   startHidden = process.argv.includes("--hidden");
 };

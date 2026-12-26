@@ -1663,6 +1663,7 @@ export const make = Effect.gen(function* () {
 
   const activate = Effect.gen(function* () {
     if (yield* Ref.get(desktopState.quitting)) return;
+    LinuxTray.requestShow();
     const existingWindow = yield* currentMainWindow;
     if (Option.isSome(existingWindow)) {
       yield* revealMain(existingWindow.value);
