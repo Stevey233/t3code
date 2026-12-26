@@ -16,6 +16,8 @@ describe("parseProjectChoice", () => {
   it.each([
     ["2", { confident: true, projectIds: ["photos"] }],
     ["? 3 1", { confident: false, projectIds: ["site", "chat"] }],
+    ["？ 2", { confident: false, projectIds: ["photos"] }],
+    ["我不确定，可能是 2。", { confident: false, projectIds: ["photos"] }],
     ["? 3", { confident: false, projectIds: ["site"] }],
     // Two numbers without the question mark are still not one answer.
     ["3, 2", { confident: false, projectIds: ["site", "photos"] }],

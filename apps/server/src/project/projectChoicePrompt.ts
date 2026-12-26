@@ -79,7 +79,7 @@ export function parseProjectChoice(
   const [first, ...rest] = [...ids].slice(0, MAX_CHOICES);
   if (first === undefined) return null;
   return {
-    confident: rest.length === 0 && !reply.includes("?"),
+    confident: rest.length === 0 && /^\s*\d+(?:\s+\d+)*\s*$/.test(reply),
     projectIds: [first, ...rest],
   };
 }
