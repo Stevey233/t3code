@@ -25,6 +25,7 @@ import { clerkFrontendApiHostnameFromPublishableKey } from "@t3tools/shared/rela
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as LinuxTray from "../electron/LinuxTray.ts";
 import * as DesktopUserData from "./DesktopUserData.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopState from "./DesktopState.ts";
@@ -385,6 +386,7 @@ export const make = Effect.gen(function* () {
           value.toLowerCase().startsWith(appSchemePrefix),
         );
         if (!hasAppSchemeUrl && promptChannelSwitch(additionalData)) return;
+        LinuxTray.requestShow();
         void runPromise(
           Effect.gen(function* () {
             const mainWindow = yield* electronWindow.currentMainOrFirst;

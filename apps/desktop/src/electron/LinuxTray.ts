@@ -71,7 +71,13 @@ const registeredTray = (): boolean => {
   }
 };
 
+/** An explicit activation before the first paint overrides --hidden. */
+export const requestShow = () => {
+  startHidden = false;
+};
+
 const show = () => {
+  requestShow();
   if (mainWindow === null || mainWindow.isDestroyed()) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
