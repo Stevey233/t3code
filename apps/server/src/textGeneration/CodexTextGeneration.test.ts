@@ -189,6 +189,57 @@ function withFakeCodexEnv<A, E, R>(
 }
 
 it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
+  it.effect("sends plain titles without inherited instructions or tools", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped();
+      const binaryPath = writeFakeCli({
+        directory,
+        name: "codex",
+        source: `
+          import { createInterface } from "node:readline";
+          import assert from "node:assert/strict";
+          assert.equal(process.argv[2], "app-server");
+          const send = (frame) => console.log(JSON.stringify(frame));
+          const threadId = "thread";
+          const turn = { id: "turn", items: [], status: "inProgress" };
+          for await (const line of createInterface({ input: process.stdin })) {
+            const { id, method, params } = JSON.parse(line);
+            if (method === "initialize") {
+              send({ id, result: { userAgent: "codex/0.180.0", codexHome: process.cwd(), platformFamily: "unix", platformOs: "linux" } });
+            } else if (method === "thread/start") {
+              assert.equal(params.ephemeral, true);
+              assert.equal(params.isolatedDynamicTools, true);
+              assert.deepEqual(params.dynamicTools, []);
+              assert.deepEqual(params.environments, []);
+              assert.equal(params.baseInstructions, "");
+              assert.equal(params.developerInstructions, "");
+              send({ id, result: { thread: { id: threadId } } });
+            } else if (method === "turn/start") {
+              assert.equal(params.threadId, threadId);
+              assert.ok(params.outputSchema.properties.title);
+              send({ id, result: { turn } });
+              const item = { type: "agentMessage", id: "reply", phase: "final_answer", text: JSON.stringify({ title: "Faster search", needsRefinement: false }) };
+              send({ method: "item/completed", params: { threadId, turnId: turn.id, item, completedAtMs: 1 } });
+              send({ method: "turn/completed", params: { threadId, turn: { ...turn, items: [item], status: "completed" } } });
+            }
+          }
+        `,
+      });
+      const generator = yield* makeCodexTextGeneration(
+        decodeCodexSettings({ binaryPath }),
+        undefined,
+        Effect.succeed({ version: "0.180.0", models: [] }),
+      );
+      const result = yield* generator.generateThreadTitle({
+        cwd: directory,
+        message: "Speed up search",
+        modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+      });
+      expect(result.title).toBe("Faster search");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("kills a stalled exec CLI when its request is interrupted", () =>
     Effect.gen(function* () {
       const probe = yield* makeProcessProbe;

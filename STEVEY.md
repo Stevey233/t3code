@@ -29,6 +29,7 @@ This public repository is `pingdotgg/t3code` with Stevey's changes on the `steve
 - Honor an explicit launch or tray click before the hidden window is ready.
 - Speed up Chinese message searches by skipping character folding for unchanged CJK ideographs.
 - Show all available favorites in the web and desktop composer and distinguish accounts with the same logo. Mobile apps lack the quick switcher.
+- Speed up plain text thread titles with isolated Codex requests. Titles with images or web links keep the regular tool-enabled path.
 
 ## Keep patches easy to rebase
 

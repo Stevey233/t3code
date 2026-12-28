@@ -15,6 +15,7 @@ import type { CodexSettings } from "@t3tools/contracts/settings";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 
+import { generateIsolatedTitle, supportsIsolatedTitle } from "./CodexIsolatedTitle.ts";
 import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -333,6 +334,26 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
             }
           : {}),
       };
+      if (
+        operation === "generateThreadTitle" &&
+        !resolved &&
+        !launchArgs &&
+        !attachments?.length &&
+        !/https?:\/\//iu.test(prompt) &&
+        supportsIsolatedTitle(snapshot.installedVersion ?? snapshot.version)
+      ) {
+        const title = yield* generateIsolatedTitle({
+          binaryPath: binary,
+          environment: env,
+          cwd,
+          model,
+          effort: reasoningEffort,
+          serviceTier,
+          prompt,
+          schemaJson,
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, commandSpawner));
+        if (title !== undefined) return title;
+      }
       const enabledMcpServers = yield* listEnabledMcpServers({
         operation,
         binary,
@@ -443,7 +464,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     }).pipe(Effect.asVoid);
 
     return yield* Effect.gen(function* () {
-      yield* runCodexCommand().pipe(
+      const title = yield* runCodexCommand().pipe(
         Effect.scoped,
         Effect.timeoutOption(investigate?.timeoutMs ?? CODEX_TIMEOUT_MS),
         Effect.flatMap(
@@ -452,14 +473,16 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
               Effect.fail(
                 new TextGenerationError({ operation, detail: "Codex CLI request timed out." }),
               ),
-            onSome: () => Effect.void,
+            onSome: Effect.succeed,
           }),
         ),
       );
 
       const decodeOutput = Schema.decodeEffect(Schema.fromJsonString(outputSchemaJson));
 
-      return yield* fileSystem.readFileString(outputPath).pipe(
+      return yield* (
+        title === undefined ? fileSystem.readFileString(outputPath) : Effect.succeed(title)
+      ).pipe(
         Effect.mapError(
           (cause) =>
             new TextGenerationError({
