@@ -5,7 +5,7 @@ This public repository is `pingdotgg/t3code` with Stevey's changes on the `steve
 `stevey` starts from an upstream nightly tag. `git describe --tags --match 'v*-nightly.*' --abbrev=0 stevey` prints which one. The following commits apply in order.
 
 - Keep the local build settings, Android packaging script, agent instructions and server scheduling priority.
-- Add a Linux tray, close to tray and `--hidden` startup.
+- Start hidden in upstream's tray with `--hidden`, and keep its close to tray (Labs → Keep running in tray) on by default.
 - Name the installed app T3 Code and keep the dev label on development builds.
 - Keep sudo working after a Linux self-restart. #35441
 - Start with a locked Linux keyring. #35065
@@ -74,6 +74,10 @@ Dropped 2026-12-24 to cut maintenance, without a full upstream replacement. The 
 - Finding the keyring key for Microsoft Edge cookies (#50094). Edge's cookies are already imported. Importing them again may fail.
 - The prompt text that reminds agents to release devices. Upstream releases a finished thread's device when another thread opens it.
 - Keeping the sender in handoff history. After a provider switch, a message from an agent can read as the user's.
+
+Switched 2026-12-27 to upstream's tray: nightly 6846 includes #65805, a tray icon with close to tray behind Labs → Keep running in tray. The fork's own tray icon, its 隐藏到托盘 menu item and its close handler are gone. The fork keeps `--hidden` startup on top of upstream's tray and turns the setting on by default.
+
+Dropped 2026-12-29: the rebase treated the tray documentation commit as merged because its title ended in (#65805). Its notes are restored here. Nightly 6939 adds #67403 for late tray startup, and the fork still handles hidden launch.
 
 ## Build, check and install
 
