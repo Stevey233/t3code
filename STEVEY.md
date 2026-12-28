@@ -30,6 +30,7 @@ This public repository is `pingdotgg/t3code` with Stevey's changes on the `steve
 - Speed up Chinese message searches by skipping character folding for unchanged CJK ideographs.
 - Show all available favorites in the web and desktop composer and distinguish accounts with the same logo. Mobile apps lack the quick switcher.
 - Speed up plain text thread titles with isolated Codex requests. Titles with images or web links keep the regular tool-enabled path.
+- Keep the saved Antigravity models when a session starts without a model list, as it does when Google is unreachable.
 
 ## Keep patches easy to rebase
 
