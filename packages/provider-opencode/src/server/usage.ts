@@ -166,7 +166,7 @@ const OPENCODE_CACHE_VERSION = 5 as const;
 // Version 4 counted OpenCode 1 fork copies. Its snapshots stay usable unless one repeats a reply.
 const OPENCODE_CACHE_VERSION_BEFORE_FORK_COPIES = 4 as const;
 const OPENCODE_DB_NAME_PATTERN = /^opencode(?:-[a-zA-Z0-9_-]+)?\.db$/;
-const PERSIST_DEBOUNCE_MS = 2_000;
+const PERSIST_DEBOUNCE_MS = 120_000;
 
 const decodeCacheFile = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown as unknown as Schema.Codec<unknown>),
