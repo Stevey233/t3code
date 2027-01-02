@@ -11,9 +11,9 @@ This public repository is `pingdotgg/t3code` with Stevey's changes on the `steve
 - Start with a locked Linux keyring. #35065
 - Handle SIGTERM during Linux shutdown. #38620
 - Run the device hub, its emulators and the agent daemon in their own scopes.
-- Let Claude ask questions without stopping its turn.
+- Let Claude ask questions without stopping its turn in ordinary threads. Captains use upstream's message tool.
 - Chart usage limits across the current cycle.
-- Suspend the notification audio context while no alert plays.
+- Suspend the notification audio context between alerts. Desktop opens it on the first alert.
 - Open chat links to local HTML files in the default browser.
 - Translate the fork's own text into Chinese.
 - Record the active patches and checks in this file.
@@ -80,6 +80,8 @@ Dropped 2026-12-24 to cut maintenance, without a full upstream replacement. The 
 Switched 2026-12-27 to upstream's tray: nightly 6846 includes #65805, a tray icon with close to tray behind Labs → Keep running in tray. The fork's own tray icon, its 隐藏到托盘 menu item and its close handler are gone. The fork keeps `--hidden` startup on top of upstream's tray and turns the setting on by default.
 
 Dropped 2026-12-29: the rebase treated the tray documentation commit as merged because its title ended in (#65805). Its notes are restored here. Nightly 6939 adds #67403 for late tray startup, and the fork still handles hidden launch.
+
+Reworked 2027-01-03 for nightly 7185. Captains use upstream's question cards (#67294). The fork keeps asynchronous questions for ordinary Claude threads. Desktop uses upstream's deferred audio startup (#69917) and keeps the fork's idle suspension. All 30 patches carried over.
 
 ## Build, check and install
 
